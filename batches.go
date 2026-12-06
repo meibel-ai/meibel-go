@@ -29,10 +29,10 @@ func (s *BatchesService) List(ctx context.Context, opts *BatchesListOptions) (*G
 	path := "/batch-definitions"
 	query := url.Values{}
 	if opts != nil && opts.Offset != nil {
-		query.Set("offset", fmt.Sprintf("%v", *opts.Offset))
+		query.Set("offset", FormValue(*opts.Offset))
 	}
 	if opts != nil && opts.Limit != nil {
-		query.Set("limit", fmt.Sprintf("%v", *opts.Limit))
+		query.Set("limit", FormValue(*opts.Limit))
 	}
 
 	var result GetBatchDefinitionsResponse
@@ -69,7 +69,7 @@ func (s *BatchesService) Create(ctx context.Context, body CreateBatchDefinitionR
 func (s *BatchesService) GetByCatalogUrn(ctx context.Context, catalogUrn string) (*BatchDefinitionResponse, error) {
 	path := "/batch-definitions/catalog-urn"
 	query := url.Values{}
-	query.Set("catalog_urn", fmt.Sprintf("%v", catalogUrn))
+	query.Set("catalog_urn", FormValue(catalogUrn))
 
 	var result BatchDefinitionResponse
 	err := s.client.http.Do(ctx, RequestOptions{
@@ -137,10 +137,10 @@ func (s *BatchesService) ListVersions(ctx context.Context, definitionId string, 
 	path := "/batch-definitions/id/" + fmt.Sprintf("%v", definitionId) + "/versions"
 	query := url.Values{}
 	if opts != nil && opts.Offset != nil {
-		query.Set("offset", fmt.Sprintf("%v", *opts.Offset))
+		query.Set("offset", FormValue(*opts.Offset))
 	}
 	if opts != nil && opts.Limit != nil {
-		query.Set("limit", fmt.Sprintf("%v", *opts.Limit))
+		query.Set("limit", FormValue(*opts.Limit))
 	}
 
 	var result GetBatchDefinitionsResponse
@@ -157,13 +157,21 @@ func (s *BatchesService) ListVersions(ctx context.Context, definitionId string, 
 }
 
 // Execute Execute Batch Definition
+//
+// Deprecated: Use ExecuteWithBody, which takes the request's newer arguments.
 func (s *BatchesService) Execute(ctx context.Context, definitionId string) (*ExecuteBatchDefinitionResponse, error) {
+	return s.ExecuteWithBody(ctx, definitionId, nil)
+}
+
+// ExecuteWithBody Execute Batch Definition
+func (s *BatchesService) ExecuteWithBody(ctx context.Context, definitionId string, body *ExecuteBatchDefinitionRequest) (*ExecuteBatchDefinitionResponse, error) {
 	path := "/batch-definitions/id/" + fmt.Sprintf("%v", definitionId) + "/execute"
 
 	var result ExecuteBatchDefinitionResponse
 	err := s.client.http.Do(ctx, RequestOptions{
 		Method: "POST",
 		Path:   path,
+		Body:   body,
 	}, &result)
 	if err != nil {
 		return nil, err

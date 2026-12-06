@@ -16,6 +16,14 @@ type DatasourcesService struct {
 	Tables *TablesService
 }
 
+// DatasourcesListOptions contains optional parameters for List.
+type DatasourcesListOptions struct {
+	// Cursor for the next page, from a previous page's `next_cursor`
+	PageCursor *string
+	// Page through datasources this many at a time. Omit both `page_size` and `page_cursor` to get every datasource in one response
+	PageSize *int64
+}
+
 // DatasourcesGetOptions contains optional parameters for Get.
 type DatasourcesGetOptions struct {
 	// Include table and column details (structured datasources only)
@@ -23,13 +31,28 @@ type DatasourcesGetOptions struct {
 }
 
 // List List Datasources
+//
+// Deprecated: Use ListWithOptions, which takes the request's newer arguments.
 func (s *DatasourcesService) List(ctx context.Context) (*DatasourceListResponse, error) {
+	return s.ListWithOptions(ctx, nil)
+}
+
+// ListWithOptions List Datasources
+func (s *DatasourcesService) ListWithOptions(ctx context.Context, opts *DatasourcesListOptions) (*DatasourceListResponse, error) {
 	path := "/datasources"
+	query := url.Values{}
+	if opts != nil && opts.PageCursor != nil {
+		query.Set("page_cursor", FormValue(*opts.PageCursor))
+	}
+	if opts != nil && opts.PageSize != nil {
+		query.Set("page_size", FormValue(*opts.PageSize))
+	}
 
 	var result DatasourceListResponse
 	err := s.client.http.Do(ctx, RequestOptions{
 		Method: "GET",
 		Path:   path,
+		Query:  query,
 	}, &result)
 	if err != nil {
 		return nil, err
@@ -48,6 +71,8 @@ type DatasourcesCreateOptions struct {
 	Connector *ConnectorConfig
 	// Optional metadata extraction config to apply after creation
 	MetadataConfig interface{}
+	// Parse priority for this datasource's ingests. Defaults to 'standard'
+	ParsePriority *ParsePriority
 }
 
 // Create Create Datasource
@@ -66,6 +91,7 @@ func (s *DatasourcesService) Create(ctx context.Context, opts DatasourcesCreateO
 		Description: opts.Description,
 		Connector: opts.Connector,
 		MetadataConfig: metadataConfigTyped,
+		ParsePriority: opts.ParsePriority,
 	}
 
 	var result DatasourceResponse
@@ -86,7 +112,7 @@ func (s *DatasourcesService) Get(ctx context.Context, datasourceId string, opts 
 	path := "/datasources/" + fmt.Sprintf("%v", datasourceId)
 	query := url.Values{}
 	if opts != nil && opts.IncludeTables != nil {
-		query.Set("include_tables", fmt.Sprintf("%v", *opts.IncludeTables))
+		query.Set("include_tables", FormValue(*opts.IncludeTables))
 	}
 
 	var result DatasourceResponse

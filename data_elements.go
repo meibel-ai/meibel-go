@@ -17,6 +17,10 @@ type DataElementsListOptions struct {
 	Cursor *string
 	// Maximum items to return
 	Limit *int64
+	// Only files whose last stage is one of these: `discovery`, `parsing`, `ingestion`. Repeat the parameter for several
+	Stage []string
+	// Only files whose stage status is one of these: `in_progress`, `complete`, `failed`, `partial`. Repeat the parameter for several
+	StageStatus []string
 }
 
 // DataElementsSearchOptions contains optional parameters for Search.
@@ -60,15 +64,40 @@ func (s *DataElementsService) Update(ctx context.Context, dataElementId string, 
 	return &result, nil
 }
 
+// Delete Delete Data Element
+func (s *DataElementsService) Delete(ctx context.Context, dataElementId string, datasourceId string) error {
+	path := "/datasources/" + fmt.Sprintf("%v", datasourceId) + "/data-elements/" + fmt.Sprintf("%v", dataElementId)
+
+	err := s.client.http.Do(ctx, RequestOptions{
+		Method: "DELETE",
+		Path:   path,
+	}, nil)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
 // List List Data Elements
 func (s *DataElementsService) List(ctx context.Context, datasourceId string, opts *DataElementsListOptions) *PageIterator[DataElementResponse] {
 	path := "/datasources/" + fmt.Sprintf("%v", datasourceId) + "/data-elements"
 	query := url.Values{}
 	if opts != nil && opts.Cursor != nil {
-		query.Set("cursor", fmt.Sprintf("%v", *opts.Cursor))
+		query.Set("cursor", FormValue(*opts.Cursor))
 	}
 	if opts != nil && opts.Limit != nil {
-		query.Set("limit", fmt.Sprintf("%v", *opts.Limit))
+		query.Set("limit", FormValue(*opts.Limit))
+	}
+	if opts != nil && opts.Stage != nil {
+		for _, v := range opts.Stage {
+			query.Add("stage", FormValue(v))
+		}
+	}
+	if opts != nil && opts.StageStatus != nil {
+		for _, v := range opts.StageStatus {
+			query.Add("stage_status", FormValue(v))
+		}
 	}
 
 	return NewPageIterator(func(ctx context.Context, cursor string) (*Page[DataElementResponse], error) {
@@ -102,10 +131,10 @@ func (s *DataElementsService) Search(ctx context.Context, datasourceId string, b
 	path := "/datasources/" + fmt.Sprintf("%v", datasourceId) + "/data-elements/search"
 	query := url.Values{}
 	if opts != nil && opts.Cursor != nil {
-		query.Set("cursor", fmt.Sprintf("%v", *opts.Cursor))
+		query.Set("cursor", FormValue(*opts.Cursor))
 	}
 	if opts != nil && opts.Limit != nil {
-		query.Set("limit", fmt.Sprintf("%v", *opts.Limit))
+		query.Set("limit", FormValue(*opts.Limit))
 	}
 
 	var result DataElementListResponse

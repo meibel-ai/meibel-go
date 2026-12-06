@@ -23,10 +23,18 @@ type DocumentsListDeepTransformsOptions struct {
 	Limit *int64
 }
 
+// DocumentsParseOptions contains optional parameters for Parse.
+type DocumentsParseOptions struct {
+	// Set to false to skip adding the document to the project's default datasource and ingesting it
+	Ingest *bool
+}
+
 // DocumentsProcessOptions contains optional parameters for Process.
 type DocumentsProcessOptions struct {
 	// Result format: markdown, annotated, docling, json
 	Format *string
+	// Set to false to skip adding the document to the project's default datasource and ingesting it
+	Ingest *bool
 }
 
 // DocumentsGetResultOptions contains optional parameters for GetResult.
@@ -42,10 +50,10 @@ func (s *DocumentsService) ListDeepTransforms(ctx context.Context, opts *Documen
 	path := "/documents/deep-transform"
 	query := url.Values{}
 	if opts != nil && opts.Offset != nil {
-		query.Set("offset", fmt.Sprintf("%v", *opts.Offset))
+		query.Set("offset", FormValue(*opts.Offset))
 	}
 	if opts != nil && opts.Limit != nil {
-		query.Set("limit", fmt.Sprintf("%v", *opts.Limit))
+		query.Set("limit", FormValue(*opts.Limit))
 	}
 
 	return NewPageIterator(func(ctx context.Context, cursor string) (*Page[DeepTransformJob], error) {
@@ -106,22 +114,22 @@ func (s *DocumentsService) SubmitDeepTransform(ctx context.Context, opts Documen
 	}
 	defer f.Close()
 
-	formFields := map[string]string{}
+	formFields := url.Values{}
 	switch sv := schemaResolved.(type) {
 	case string:
-		formFields["schema"] = sv
+		formFields.Set("schema", sv)
 	case nil:
 		// skip
 	default:
 		b, _ := json.Marshal(sv)
-		formFields["schema"] = string(b)
+		formFields.Set("schema", string(b))
 	}
-	formFields["root_name"] = fmt.Sprintf("%v", opts.RootName)
-	formFields["guidance"] = fmt.Sprintf("%v", opts.Guidance)
-	formFields["max_pages"] = fmt.Sprintf("%v", opts.MaxPages)
+	formFields.Set("root_name", FormValue(opts.RootName))
+	formFields.Set("guidance", FormValue(opts.Guidance))
+	formFields.Set("max_pages", FormValue(opts.MaxPages))
 
 	var result SubmitDeepTransformResponse
-	err = s.client.http.DoUpload(ctx, RequestOptions{
+	err = s.client.http.DoUploadForm(ctx, RequestOptions{
 		Method: "POST",
 		Path:   path,
 	}, []UploadField{
@@ -191,19 +199,33 @@ func (s *DocumentsService) DownloadDeepTransformArtifact(ctx context.Context, jo
 
 // Parse Parse a document (async)
 //
-// Upload a document for asynchronous parsing. Returns a job ID to track progress.
+// Upload a document for asynchronous parsing. Returns a job ID to track progress. The document is also added to the project's default datasource and ingested, unless ingest=false.
+//
+// Deprecated: Use ParseWithOptions, which takes the request's newer arguments.
 func (s *DocumentsService) Parse(ctx context.Context, file io.Reader, fileName string) (*ParseDocumentResponse, error) {
-	path := "/documents"
+	return s.ParseWithOptions(ctx, file, fileName, nil)
+}
 
-	uploadFields := []UploadField{
-		{FieldName: "file", Reader: file, FileName: fileName},
+// ParseWithOptions Parse a document (async)
+//
+// Upload a document for asynchronous parsing. Returns a job ID to track progress. The document is also added to the project's default datasource and ingested, unless ingest=false.
+func (s *DocumentsService) ParseWithOptions(ctx context.Context, file io.Reader, fileName string, opts *DocumentsParseOptions) (*ParseDocumentResponse, error) {
+	path := "/documents"
+	query := url.Values{}
+	if opts != nil && opts.Ingest != nil {
+		query.Set("ingest", FormValue(*opts.Ingest))
 	}
-	formFields := map[string]string{}
+
+	formFields := url.Values{}
+
+	uploadFields := []UploadField{}
+	uploadFields = append(uploadFields, UploadField{FieldName: "file", Reader: file, FileName: fileName})
 
 	var result ParseDocumentResponse
-	err := s.client.http.DoUpload(ctx, RequestOptions{
+	err := s.client.http.DoUploadForm(ctx, RequestOptions{
 		Method: "POST",
 		Path:   path,
+		Query:  query,
 	}, uploadFields, formFields, &result)
 	if err != nil {
 		return nil, err
@@ -214,21 +236,24 @@ func (s *DocumentsService) Parse(ctx context.Context, file io.Reader, fileName s
 
 // Process Parse a document (sync)
 //
-// Upload a document and block until parsing is complete. Returns the full parsed result.
+// Upload a document and block until parsing is complete. Returns the full parsed result. The document is also added to the project's default datasource and ingested, unless ingest=false.
 func (s *DocumentsService) Process(ctx context.Context, file io.Reader, fileName string, opts *DocumentsProcessOptions) (*ProcessDocumentResponse, error) {
 	path := "/documents/process"
 	query := url.Values{}
 	if opts != nil && opts.Format != nil {
-		query.Set("format", fmt.Sprintf("%v", *opts.Format))
+		query.Set("format", FormValue(*opts.Format))
+	}
+	if opts != nil && opts.Ingest != nil {
+		query.Set("ingest", FormValue(*opts.Ingest))
 	}
 
-	uploadFields := []UploadField{
-		{FieldName: "file", Reader: file, FileName: fileName},
-	}
-	formFields := map[string]string{}
+	formFields := url.Values{}
+
+	uploadFields := []UploadField{}
+	uploadFields = append(uploadFields, UploadField{FieldName: "file", Reader: file, FileName: fileName})
 
 	var result ProcessDocumentResponse
-	err := s.client.http.DoUpload(ctx, RequestOptions{
+	err := s.client.http.DoUploadForm(ctx, RequestOptions{
 		Method: "POST",
 		Path:   path,
 		Query:  query,
@@ -265,7 +290,7 @@ func (s *DocumentsService) GetResult(ctx context.Context, jobId string, opts *Do
 	path := "/documents/" + fmt.Sprintf("%v", jobId) + "/result"
 	query := url.Values{}
 	if opts != nil && opts.Format != nil {
-		query.Set("format", fmt.Sprintf("%v", *opts.Format))
+		query.Set("format", FormValue(*opts.Format))
 	}
 
 	var result string
@@ -368,23 +393,23 @@ func (s *DocumentsService) Transform(ctx context.Context, opts DocumentsTransfor
 	}
 	defer f.Close()
 
-	formFields := map[string]string{}
+	formFields := url.Values{}
 	switch sv := schemaResolved.(type) {
 	case string:
-		formFields["artifact_schema"] = sv
+		formFields.Set("artifact_schema", sv)
 	case nil:
 		// skip
 	default:
 		b, _ := json.Marshal(sv)
-		formFields["artifact_schema"] = string(b)
+		formFields.Set("artifact_schema", string(b))
 	}
-	formFields["model"] = fmt.Sprintf("%v", opts.Model)
-	formFields["prompt"] = fmt.Sprintf("%v", opts.Prompt)
-	formFields["prompt_id"] = fmt.Sprintf("%v", opts.PromptId)
-	formFields["timeout_seconds"] = fmt.Sprintf("%v", opts.TimeoutSeconds)
+	formFields.Set("model", FormValue(opts.Model))
+	formFields.Set("prompt", FormValue(opts.Prompt))
+	formFields.Set("prompt_id", FormValue(opts.PromptId))
+	formFields.Set("timeout_seconds", FormValue(opts.TimeoutSeconds))
 
 	var result TransformDocumentResponse
-	err = s.client.http.DoUpload(ctx, RequestOptions{
+	err = s.client.http.DoUploadForm(ctx, RequestOptions{
 		Method: "POST",
 		Path:   path,
 	}, []UploadField{
@@ -431,23 +456,23 @@ func (s *DocumentsService) SubmitTransform(ctx context.Context, opts DocumentsSu
 	}
 	defer f.Close()
 
-	formFields := map[string]string{}
+	formFields := url.Values{}
 	switch sv := schemaResolved.(type) {
 	case string:
-		formFields["artifact_schema"] = sv
+		formFields.Set("artifact_schema", sv)
 	case nil:
 		// skip
 	default:
 		b, _ := json.Marshal(sv)
-		formFields["artifact_schema"] = string(b)
+		formFields.Set("artifact_schema", string(b))
 	}
-	formFields["model"] = fmt.Sprintf("%v", opts.Model)
-	formFields["prompt"] = fmt.Sprintf("%v", opts.Prompt)
-	formFields["prompt_id"] = fmt.Sprintf("%v", opts.PromptId)
-	formFields["timeout_seconds"] = fmt.Sprintf("%v", opts.TimeoutSeconds)
+	formFields.Set("model", FormValue(opts.Model))
+	formFields.Set("prompt", FormValue(opts.Prompt))
+	formFields.Set("prompt_id", FormValue(opts.PromptId))
+	formFields.Set("timeout_seconds", FormValue(opts.TimeoutSeconds))
 
 	var result SubmitDocumentTransformResponse
-	err = s.client.http.DoUpload(ctx, RequestOptions{
+	err = s.client.http.DoUploadForm(ctx, RequestOptions{
 		Method: "POST",
 		Path:   path,
 	}, []UploadField{

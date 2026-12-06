@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"time"
 )
@@ -40,7 +41,7 @@ func NewHTTPClient(config HTTPClientConfig) *HTTPClient {
 	headers := make(map[string]string)
 	headers["Content-Type"] = "application/json"
 	headers["Accept"] = "application/json"
-	headers["User-Agent"] = "meibel-go/2.0.12"
+	headers["User-Agent"] = "meibel-go/2.1.0"
 	for k, v := range config.Headers {
 		headers[k] = v
 	}
@@ -143,6 +144,108 @@ func (c *HTTPClient) DoStream(ctx context.Context, opts RequestOptions) (*http.R
 	return resp, nil
 }
 
+// FormValue renders a value for a multipart form field or query parameter:
+// scalars as text (booleans as true/false), times as RFC 3339, structs and maps
+// as JSON.
+func FormValue(v interface{}) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case time.Time:
+		return x.Format(time.RFC3339Nano)
+	case *time.Time:
+		if x == nil {
+			return ""
+		}
+		return x.Format(time.RFC3339Nano)
+	case fmt.Stringer:
+		return x.String()
+	case bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
+		return fmt.Sprint(x)
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.String, reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64:
+		// Named scalar types such as string-backed enums
+		return fmt.Sprint(rv.Interface())
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
+}
+
+// convertJSON copies a response into an older published type with the same
+// JSON fields (used by methods that keep a published result type).
+func convertJSON(in interface{}, out interface{}) error {
+	b, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, out)
+}
+
+func valuesFromMap(m map[string]string) url.Values {
+	v := url.Values{}
+	for k, s := range m {
+		v.Set(k, s)
+	}
+	return v
+}
+
+// NumberAsFloat64 reads a JSON number held in an interface{} field (fields the
+// API types as "number or integer"). ok is false when the value is absent or
+// not a number.
+func NumberAsFloat64(v interface{}) (f float64, ok bool) {
+	switch x := v.(type) {
+	case float64:
+		return x, true
+	case float32:
+		return float64(x), true
+	case int:
+		return float64(x), true
+	case int64:
+		return float64(x), true
+	case int32:
+		return float64(x), true
+	case json.Number:
+		n, err := x.Float64()
+		return n, err == nil
+	case *float64:
+		if x != nil {
+			return *x, true
+		}
+	}
+	return 0, false
+}
+
+// writeMultipart writes form fields (repeating a key once per value) and then
+// any file parts. Files with a nil Reader are skipped.
+func writeMultipart(writer *multipart.Writer, files []UploadField, formFields url.Values) error {
+	for k, vs := range formFields {
+		for _, v := range vs {
+			if err := writer.WriteField(k, v); err != nil {
+				return err
+			}
+		}
+	}
+	for _, f := range files {
+		if f.Reader == nil {
+			continue
+		}
+		part, err := writer.CreateFormFile(f.FieldName, f.FileName)
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(part, f.Reader); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // UploadField represents a file field in a multipart upload.
 type UploadField struct {
 	FieldName string
@@ -153,28 +256,21 @@ type UploadField struct {
 // DoUpload performs a multipart file upload and decodes the JSON response.
 // Uses io.Pipe for zero-copy streaming (no buffering the entire file in memory).
 func (c *HTTPClient) DoUpload(ctx context.Context, opts RequestOptions, files []UploadField, formFields map[string]string, result interface{}) error {
+	return c.DoUploadForm(ctx, opts, files, valuesFromMap(formFields), result)
+}
+
+// DoUploadForm is DoUpload with multi-valued form fields: each value of a key
+// is sent as its own part, which is how list fields are encoded.
+func (c *HTTPClient) DoUploadForm(ctx context.Context, opts RequestOptions, files []UploadField, formFields url.Values, result interface{}) error {
 	pr, pw := io.Pipe()
 	writer := multipart.NewWriter(pw)
 
 	go func() {
 		defer pw.Close()
 		defer writer.Close()
-		for _, f := range files {
-			part, err := writer.CreateFormFile(f.FieldName, f.FileName)
-			if err != nil {
-				pw.CloseWithError(err)
-				return
-			}
-			if _, err := io.Copy(part, f.Reader); err != nil {
-				pw.CloseWithError(err)
-				return
-			}
-		}
-		for k, v := range formFields {
-			if err := writer.WriteField(k, v); err != nil {
-				pw.CloseWithError(err)
-				return
-			}
+		if err := writeMultipart(writer, files, formFields); err != nil {
+			pw.CloseWithError(err)
+			return
 		}
 	}()
 
@@ -225,28 +321,20 @@ func (c *HTTPClient) DoUpload(ctx context.Context, opts RequestOptions, files []
 // (no buffering); like DoStream it sets Accept: text/event-stream and leaves the
 // response body open for the caller (EventStream) to consume and close.
 func (c *HTTPClient) DoUploadStream(ctx context.Context, opts RequestOptions, files []UploadField, formFields map[string]string) (*http.Response, error) {
+	return c.DoUploadFormStream(ctx, opts, files, valuesFromMap(formFields))
+}
+
+// DoUploadFormStream is DoUploadStream with multi-valued form fields.
+func (c *HTTPClient) DoUploadFormStream(ctx context.Context, opts RequestOptions, files []UploadField, formFields url.Values) (*http.Response, error) {
 	pr, pw := io.Pipe()
 	writer := multipart.NewWriter(pw)
 
 	go func() {
 		defer pw.Close()
 		defer writer.Close()
-		for _, f := range files {
-			part, err := writer.CreateFormFile(f.FieldName, f.FileName)
-			if err != nil {
-				pw.CloseWithError(err)
-				return
-			}
-			if _, err := io.Copy(part, f.Reader); err != nil {
-				pw.CloseWithError(err)
-				return
-			}
-		}
-		for k, v := range formFields {
-			if err := writer.WriteField(k, v); err != nil {
-				pw.CloseWithError(err)
-				return
-			}
+		if err := writeMultipart(writer, files, formFields); err != nil {
+			pw.CloseWithError(err)
+			return
 		}
 	}()
 

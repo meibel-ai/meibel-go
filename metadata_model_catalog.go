@@ -21,7 +21,7 @@ func (s *MetadataModelCatalogService) List(ctx context.Context, opts *MetadataMo
 	path := "/metadata-model-catalog"
 	query := url.Values{}
 	if opts != nil && opts.Scope != nil {
-		query.Set("scope", fmt.Sprintf("%v", *opts.Scope))
+		query.Set("scope", FormValue(*opts.Scope))
 	}
 
 	var result ListMetadataModelCatalogResponse
