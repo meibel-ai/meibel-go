@@ -29,7 +29,7 @@ type DeploymentsGetAgentHistoryOptions struct {
 //
 // The agent's deployments, its system deployment first.
 func (s *DeploymentsService) ListAgent(ctx context.Context, agentId string) (*AgentDeploymentsResponse, error) {
-	path := "/agents/id/" + fmt.Sprintf("%v", agentId) + "/deployments"
+	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/deployments"
 
 	var result AgentDeploymentsResponse
 	err := s.client.http.Do(ctx, RequestOptions{
@@ -47,7 +47,7 @@ func (s *DeploymentsService) ListAgent(ctx context.Context, agentId string) (*Ag
 //
 // Create a deployment of the agent on one of its versions.
 func (s *DeploymentsService) CreateAgent(ctx context.Context, agentId string, body CreateAgentDeploymentRequest) (*AgentDeployment, error) {
-	path := "/agents/id/" + fmt.Sprintf("%v", agentId) + "/deployments"
+	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/deployments"
 
 	var result AgentDeployment
 	err := s.client.http.Do(ctx, RequestOptions{
@@ -64,7 +64,7 @@ func (s *DeploymentsService) CreateAgent(ctx context.Context, agentId string, bo
 
 // GetAgent Get Agent Deployment
 func (s *DeploymentsService) GetAgent(ctx context.Context, agentId string, name string) (*AgentDeployment, error) {
-	path := "/agents/id/" + fmt.Sprintf("%v", agentId) + "/deployments/" + fmt.Sprintf("%v", name)
+	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/deployments/" + fmt.Sprintf("%v", name)
 
 	var result AgentDeployment
 	err := s.client.http.Do(ctx, RequestOptions{
@@ -82,7 +82,7 @@ func (s *DeploymentsService) GetAgent(ctx context.Context, agentId string, name 
 //
 // Repoint, rename, enable, disable or change a deployment. Only the fields sent change.
 func (s *DeploymentsService) UpdateAgent(ctx context.Context, agentId string, name string, body UpdateAgentDeploymentRequest) (*AgentDeployment, error) {
-	path := "/agents/id/" + fmt.Sprintf("%v", agentId) + "/deployments/" + fmt.Sprintf("%v", name)
+	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/deployments/" + fmt.Sprintf("%v", name)
 
 	var result AgentDeployment
 	err := s.client.http.Do(ctx, RequestOptions{
@@ -101,7 +101,7 @@ func (s *DeploymentsService) UpdateAgent(ctx context.Context, agentId string, na
 //
 // Delete a deployment. The system deployment is deleted only with its agent.
 func (s *DeploymentsService) DeleteAgent(ctx context.Context, agentId string, name string, opts *DeploymentsDeleteAgentOptions) error {
-	path := "/agents/id/" + fmt.Sprintf("%v", agentId) + "/deployments/" + fmt.Sprintf("%v", name)
+	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/deployments/" + fmt.Sprintf("%v", name)
 	query := url.Values{}
 	if opts != nil && opts.ChangeNote != nil {
 		query.Set("change_note", FormValue(*opts.ChangeNote))
@@ -123,7 +123,7 @@ func (s *DeploymentsService) DeleteAgent(ctx context.Context, agentId string, na
 //
 // Every change to the deployment, newest first.
 func (s *DeploymentsService) GetAgentHistory(ctx context.Context, agentId string, name string, opts *DeploymentsGetAgentHistoryOptions) (*AgentDeploymentHistoryResponse, error) {
-	path := "/agents/id/" + fmt.Sprintf("%v", agentId) + "/deployments/" + fmt.Sprintf("%v", name) + "/history"
+	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/deployments/" + fmt.Sprintf("%v", name) + "/history"
 	query := url.Values{}
 	if opts != nil && opts.Limit != nil {
 		query.Set("limit", FormValue(*opts.Limit))
@@ -150,7 +150,7 @@ func (s *DeploymentsService) GetAgentHistory(ctx context.Context, agentId string
 // Set the version the agent's system deployment runs; the agent's first deploy creates it. It
 // also publishes that version, so calls by agent name run the same version.
 func (s *DeploymentsService) SetAgentSystem(ctx context.Context, agentId string, body SetSystemDeploymentRequest) (*AgentDeployment, error) {
-	path := "/agents/id/" + fmt.Sprintf("%v", agentId) + "/system-deployment"
+	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/system-deployment"
 
 	var result AgentDeployment
 	err := s.client.http.Do(ctx, RequestOptions{

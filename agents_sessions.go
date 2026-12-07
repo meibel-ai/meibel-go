@@ -19,41 +19,29 @@ type AgentsSessionsListOptions struct {
 	Offset *int64
 	// Maximum number of items to return
 	Limit *int64
-	// Field to sort by: start_time, status
+	// Field to sort by: start_time, status; with an agent's permanent id also last_message_at
 	SortBy *string
 	// Sort order: asc or desc
 	SortOrder *string
 	// Filter by execution status: RUNNING, COMPLETED, FAILED, CANCELED, TERMINATED
 	Status *string
-}
-
-// AgentsSessionsListAgentByIdOptions contains optional parameters for ListAgentById.
-type AgentsSessionsListAgentByIdOptions struct {
-	// all; latest (sessions on no deployment); or tests (builder tests and Try)
+	// all (the default); latest (sessions on no deployment); or tests (builder tests and Try). Only with an agent's permanent id.
 	Where *string
-	// Only sessions on this deployment, by name
+	// Only sessions on this deployment, by name. Only with an agent's permanent id.
 	Deployment *string
-	// Only sessions started at or after this time
+	// Only sessions started at or after this time. Only with an agent's permanent id.
 	Since *time.Time
-	// Number of items to skip
-	Offset *int64
-	// Maximum number of items to return
-	Limit *int64
-	// Field to sort by: start_time, status, last_message_at
-	SortBy *string
-	// Sort order: asc or desc
-	SortOrder *string
 }
 
 // CreateByName Create Session By Name
 //
-// **Deprecated.** Use `POST /agents/id/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+// **Deprecated.** Use `POST /agents/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
 // 
 // Start a session against the latest published version of an agent by name.
 // 
 // Resolves the current latest published version at runtime — callers do not need to track a specific agent ID or version. Returns 404 if no published version exists for the given agent name.
 //
-// Deprecated: CreateByName is deprecated. Use CreateById instead.
+// Deprecated: CreateByName is deprecated. Use Create instead.
 func (s *AgentsSessionsService) CreateByName(ctx context.Context, name string, body *CreateSessionRequest) (*CreateSessionResponse, error) {
 	path := "/agents/name/" + fmt.Sprintf("%v", name) + "/sessions"
 
@@ -72,11 +60,9 @@ func (s *AgentsSessionsService) CreateByName(ctx context.Context, name string, b
 
 // List List Sessions
 //
-// **Deprecated.** Use `GET /agents/id/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+// The agent's sessions across all its versions, newest first, each with the deployment it ran on and who started it. Filter by `where` (all; latest: sessions on no deployment; tests: builder tests and Try), by `deployment` (name), by `since` and by `status`.
 // 
-// Sessions of one version (by version id).
-//
-// Deprecated: List is deprecated. Use ListAgentById instead.
+// With a version id (deprecated): the sessions of that one version, as before; `where`, `deployment` and `since` are refused (422).
 func (s *AgentsSessionsService) List(ctx context.Context, agentId string, opts *AgentsSessionsListOptions) *PageIterator[SessionSummary] {
 	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/sessions"
 	query := url.Values{}
@@ -94,6 +80,15 @@ func (s *AgentsSessionsService) List(ctx context.Context, agentId string, opts *
 	}
 	if opts != nil && opts.Status != nil {
 		query.Set("status", FormValue(*opts.Status))
+	}
+	if opts != nil && opts.Where != nil {
+		query.Set("where", FormValue(*opts.Where))
+	}
+	if opts != nil && opts.Deployment != nil {
+		query.Set("deployment", FormValue(*opts.Deployment))
+	}
+	if opts != nil && opts.Since != nil {
+		query.Set("since", FormValue(*opts.Since))
 	}
 
 	return NewPageIterator(func(ctx context.Context, cursor string) (*Page[SessionSummary], error) {
@@ -124,77 +119,11 @@ func (s *AgentsSessionsService) List(ctx context.Context, agentId string, opts *
 
 // Create Create Session
 //
-// **Deprecated.** Use `POST /agents/id/{agent_id}/sessions with "version"` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+// Start a session with the agent. With a `deployment` (by name), that deployment runs; with a `version` (an id, a number or "latest"), that version runs. With neither, the agent's system deployment runs, so an application's behaviour changes only when someone deploys. An agent that was never deployed has no system deployment: the call is refused (409 `agent_not_deployed`); pass `version: "latest"` to run the newest saved version. Recorded as source `api`, owned by the caller.
 // 
-// Start a session on one version (by version id).
-//
-// Deprecated: Create is deprecated. Use `POST /agents/id/{agent_id}/sessions with "version"` instead.
+// With a version id (deprecated): starts a session on that version, as before; `deployment` and `version` are refused (422).
 func (s *AgentsSessionsService) Create(ctx context.Context, agentId string, body *CreateSessionRequest) (*CreateSessionResponse, error) {
 	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/sessions"
-
-	var result CreateSessionResponse
-	err := s.client.http.Do(ctx, RequestOptions{
-		Method: "POST",
-		Path:   path,
-		Body:   body,
-	}, &result)
-	if err != nil {
-		return nil, err
-	}
-
-	return &result, nil
-}
-
-// ListAgentById List Agent Sessions By Id
-//
-// The agent's sessions across all its versions, newest first, with where each ran and who started it.
-func (s *AgentsSessionsService) ListAgentById(ctx context.Context, agentId string, opts *AgentsSessionsListAgentByIdOptions) (*AgentSessionsResponse, error) {
-	path := "/agents/id/" + fmt.Sprintf("%v", agentId) + "/sessions"
-	query := url.Values{}
-	if opts != nil && opts.Where != nil {
-		query.Set("where", FormValue(*opts.Where))
-	}
-	if opts != nil && opts.Deployment != nil {
-		query.Set("deployment", FormValue(*opts.Deployment))
-	}
-	if opts != nil && opts.Since != nil {
-		query.Set("since", FormValue(*opts.Since))
-	}
-	if opts != nil && opts.Offset != nil {
-		query.Set("offset", FormValue(*opts.Offset))
-	}
-	if opts != nil && opts.Limit != nil {
-		query.Set("limit", FormValue(*opts.Limit))
-	}
-	if opts != nil && opts.SortBy != nil {
-		query.Set("sort_by", FormValue(*opts.SortBy))
-	}
-	if opts != nil && opts.SortOrder != nil {
-		query.Set("sort_order", FormValue(*opts.SortOrder))
-	}
-
-	var result AgentSessionsResponse
-	err := s.client.http.Do(ctx, RequestOptions{
-		Method: "GET",
-		Path:   path,
-		Query:  query,
-	}, &result)
-	if err != nil {
-		return nil, err
-	}
-
-	return &result, nil
-}
-
-// CreateById Create Session By Id
-//
-// Start a session with the agent. With a `deployment`, that deployment runs; with a `version` (an
-// id, a number or "latest"), that version runs. With neither, the agent's system deployment runs:
-// an application's behaviour then changes only when someone deploys. An agent that was never
-// deployed has no system deployment, and the call is refused (409 `agent_not_deployed`); pass
-// `version: "latest"` to run the newest saved version.
-func (s *AgentsSessionsService) CreateById(ctx context.Context, agentId string, body *CreateAgentSessionRequest) (*CreateSessionResponse, error) {
-	path := "/agents/id/" + fmt.Sprintf("%v", agentId) + "/sessions"
 
 	var result CreateSessionResponse
 	err := s.client.http.Do(ctx, RequestOptions{

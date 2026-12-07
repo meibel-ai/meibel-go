@@ -4,18 +4,6 @@ import (
 	"time"
 )
 
-// AgentByIdResponse represents the AgentByIdResponse type.
-type AgentByIdResponse struct {
-	// The agent's permanent id.
-	AgentId string `json:"agent_id"`
-	// The agent's name (slug).
-	Name string `json:"name"`
-	// The agent's current version: the newest saved one, or the one last restored.
-	CurrentVersionId string `json:"current_version_id"`
-	// The agent's system deployment, which runs when a session names no deployment or version. Null when the agent was never deployed.
-	SystemDeploymentId *string `json:"system_deployment_id,omitempty"`
-}
-
 // AgentDeployment represents the AgentDeployment type.
 type AgentDeployment struct {
 	Id string `json:"id"`
@@ -95,9 +83,9 @@ type AgentDetailResponse struct {
 	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
 	LastExecutionStatus *string `json:"last_execution_status,omitempty"`
 	LastExecutionTime *time.Time `json:"last_execution_time,omitempty"`
-	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids.
+	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.
 	AgentId *string `json:"agent_id,omitempty"`
-	// The agent's system deployment: what `POST /agents/id/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.
+	// The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.
 	SystemDeploymentId *string `json:"system_deployment_id,omitempty"`
 }
 
@@ -172,37 +160,6 @@ type AgentListResponse struct {
 	Limit *int64 `json:"limit,omitempty"`
 }
 
-// AgentSession represents the AgentSession type.
-type AgentSession struct {
-	SessionId string `json:"session_id"`
-	// The agent's permanent id.
-	AgentId *string `json:"agent_id,omitempty"`
-	Title *string `json:"title,omitempty"`
-	Status string `json:"status"`
-	// The two-word name of the version the session ran.
-	VersionName *string `json:"version_name,omitempty"`
-	// The deployment it ran on; null when none.
-	DeploymentId *string `json:"deployment_id,omitempty"`
-	// Null when it ran on no deployment, or that deployment is gone.
-	DeploymentName *string `json:"deployment_name,omitempty"`
-	// Where it started: api, new_session, builder_test, try, share, or null for older sessions.
-	Source *string `json:"source,omitempty"`
-	// The Meibel user id of whoever started it; null when not recorded.
-	Owner *string `json:"owner,omitempty"`
-	StartTime time.Time `json:"start_time"`
-	LastMessageAt *time.Time `json:"last_message_at,omitempty"`
-}
-
-// AgentSessionsResponse represents the AgentSessionsResponse type.
-type AgentSessionsResponse struct {
-	Data []AgentSession `json:"data"`
-	Total int64 `json:"total"`
-	Offset int64 `json:"offset"`
-	Limit *int64 `json:"limit,omitempty"`
-	// How many of the agent's sessions are tests (builder tests and Try).
-	Tests int64 `json:"tests"`
-}
-
 // AgentSummary represents the AgentSummary type.
 type AgentSummary struct {
 	Id string `json:"id"`
@@ -219,9 +176,9 @@ type AgentSummary struct {
 	Tags []string `json:"tags,omitempty"`
 	LastExecutionStatus *string `json:"last_execution_status,omitempty"`
 	LastExecutionTime *time.Time `json:"last_execution_time,omitempty"`
-	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids.
+	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.
 	AgentId *string `json:"agent_id,omitempty"`
-	// The agent's system deployment: what `POST /agents/id/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.
+	// The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.
 	SystemDeploymentId *string `json:"system_deployment_id,omitempty"`
 }
 
@@ -304,9 +261,9 @@ type AgentVersionDetailResponse struct {
 	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
 	LastExecutionStatus *string `json:"last_execution_status,omitempty"`
 	LastExecutionTime *time.Time `json:"last_execution_time,omitempty"`
-	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids.
+	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.
 	AgentId *string `json:"agent_id,omitempty"`
-	// The agent's system deployment: what `POST /agents/id/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.
+	// The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.
 	SystemDeploymentId *string `json:"system_deployment_id,omitempty"`
 	// The version's number within the agent.
 	VersionNumber *int64 `json:"version_number,omitempty"`
@@ -345,11 +302,6 @@ type AgentVersionSummary struct {
 	IsPublished bool `json:"is_published"`
 	PublishedAt *time.Time `json:"published_at,omitempty"`
 	CommitMessage *string `json:"commit_message,omitempty"`
-}
-
-// AgentVersionsResponse represents the AgentVersionsResponse type.
-type AgentVersionsResponse struct {
-	Data []AgentVersion `json:"data"`
 }
 
 // Artifact A generated artifact/file from the chat agent.
@@ -941,28 +893,8 @@ type CreateAgentResponse struct {
 	Name string `json:"name"`
 	DisplayName string `json:"display_name"`
 	Version string `json:"version"`
-	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids.
+	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.
 	AgentId *string `json:"agent_id,omitempty"`
-}
-
-// CreateAgentSessionRequest Start a session. Name a deployment or a version, or neither: then the agent's system deployment
-//
-// runs, so an application's behaviour changes only when someone deploys.
-type CreateAgentSessionRequest struct {
-	// A deployment of the agent, by name.
-	Deployment *string `json:"deployment,omitempty"`
-	// A version of the agent: its id, its number, or "latest" (the newest saved version).
-	Version *string `json:"version,omitempty"`
-	Prompt *string `json:"prompt,omitempty"`
-	InitialContext map[string]interface{} `json:"initial_context,omitempty"`
-	// Defaults to the deployment's session default, else 20.
-	MaxIterationsPerUserMessage *int64 `json:"max_iterations_per_user_message,omitempty"`
-	// Defaults to the deployment's session default, else 3600.
-	MessageWaitTimeoutSeconds *int64 `json:"message_wait_timeout_seconds,omitempty"`
-	// IDs of stored ExecutionPolicies to compose into this session.
-	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
-	// Inline session-level access constraints, composed with the agent's and the deployment's.
-	ExecutionPolicy *ExecutionPolicy `json:"execution_policy,omitempty"`
 }
 
 // CreateArtifactSchemaResponse represents the CreateArtifactSchemaResponse type.
@@ -1061,6 +993,10 @@ type CreateExecutionPolicyRequest struct {
 
 // CreateSessionRequest represents the CreateSessionRequest type.
 type CreateSessionRequest struct {
+	// Run this deployment of the agent, by name. Only with an agent's permanent id; with a version id it is refused (422). Not with `version`.
+	Deployment *string `json:"deployment,omitempty"`
+	// Run this version of the agent: its id, its number, or "latest" (the newest saved version). Only with an agent's permanent id; with a version id it is refused (422). Not with `deployment`. With neither, an agent's permanent id runs its system deployment (409 `agent_not_deployed` when it was never deployed).
+	Version *string `json:"version,omitempty"`
 	Prompt *string `json:"prompt,omitempty"`
 	InitialContext map[string]interface{} `json:"initial_context,omitempty"`
 	MaxIterationsPerUserMessage *int64 `json:"max_iterations_per_user_message,omitempty"`
@@ -2022,7 +1958,7 @@ type SessionSummary struct {
 	MessagesCount *int64 `json:"messages_count,omitempty"`
 	TokenUsage map[string]interface{} `json:"token_usage,omitempty"`
 	Result []map[string]interface{} `json:"result,omitempty"`
-	// The agent's permanent id (use it with the `/agents/id/{agent_id}` routes). Null for a session of an agent saved before permanent ids.
+	// The agent's permanent id (use it with the `/agents/{agent_id}` routes). Null for a session of an agent saved before permanent ids.
 	AgentId *string `json:"agent_id,omitempty"`
 	// The deployment the session ran on; null when it ran on none.
 	DeploymentId *string `json:"deployment_id,omitempty"`

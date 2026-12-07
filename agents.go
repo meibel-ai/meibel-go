@@ -123,6 +123,10 @@ func (s *AgentsService) Create(ctx context.Context, body CreateAgentDefinitionRe
 }
 
 // Get Get Agent
+//
+// Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name), its permanent `agent_id` and its `system_deployment_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
+// 
+// With a version id (deprecated): that version, as before; its last execution is that version's.
 func (s *AgentsService) Get(ctx context.Context, agentId string) (*AgentDetailResponse, error) {
 	path := "/agents/" + fmt.Sprintf("%v", agentId)
 
@@ -140,11 +144,9 @@ func (s *AgentsService) Get(ctx context.Context, agentId string) (*AgentDetailRe
 
 // Update Update Agent
 //
-// **Deprecated.** Use `PUT /agents/id/{agent_id}` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+// Save a new version of the agent from its current version. The new version becomes the agent's current version and Latest; no deployment moves. To build on an older version, restore it first (`POST /agents/{agent_id}/versions/{version}/restore`). Returns the new version's `id`, `catalog_urn` and `version` (its two-word name).
 // 
-// Save a new version from this version (by version id).
-//
-// Deprecated: Update is deprecated. Use SaveById instead.
+// With a version id (deprecated): saves a new version from that version, as before.
 func (s *AgentsService) Update(ctx context.Context, agentId string, body UpdateAgentDefinitionRequest) (*UpdateAgentDefinitionResponse, error) {
 	path := "/agents/" + fmt.Sprintf("%v", agentId)
 
@@ -163,11 +165,9 @@ func (s *AgentsService) Update(ctx context.Context, agentId string, body UpdateA
 
 // Delete Delete Agent
 //
-// **Deprecated.** Use `DELETE /agents/id/{agent_id}` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+// Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any deployment other than the system deployment is enabled: disable those first.
 // 
-// Delete one version (by version id).
-//
-// Deprecated: Delete is deprecated. Use DeleteById instead.
+// With a version id (deprecated): deletes that one version, as before.
 func (s *AgentsService) Delete(ctx context.Context, agentId string) error {
 	path := "/agents/" + fmt.Sprintf("%v", agentId)
 
@@ -184,7 +184,7 @@ func (s *AgentsService) Delete(ctx context.Context, agentId string) error {
 
 // Publish Publish Agent
 //
-// **Deprecated.** Use `PUT /agents/id/{agent_id}/system-deployment` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+// **Deprecated.** Use `PUT /agents/{agent_id}/system-deployment` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
 // 
 // Publish a version (by version id).
 //
@@ -212,11 +212,9 @@ func (s *AgentsService) Publish(ctx context.Context, agentId string, body Publis
 
 // ListVersions List Agent Versions
 //
-// **Deprecated.** Use `GET /agents/id/{agent_id}/versions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+// The agent's versions, newest first, each with whether it is published. For version numbers, the change history and restore, see `/agents/{agent_id}/versions/history` and `/agents/{agent_id}/versions/{version}`.
 // 
-// The versions of the agent this version belongs to.
-//
-// Deprecated: ListVersions is deprecated. Use ListAgentById instead.
+// With a version id (deprecated): the versions of the agent that version belongs to, as before.
 func (s *AgentsService) ListVersions(ctx context.Context, agentId string, opts *AgentsListVersionsOptions) *PageIterator[AgentVersionSummary] {
 	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/versions"
 	query := url.Values{}
@@ -254,60 +252,4 @@ func (s *AgentsService) ListVersions(ctx context.Context, agentId string, opts *
 			NextCursor: resp.NextCursor,
 		}, nil
 	})
-}
-
-// GetById Get Agent By Id
-//
-// Read an agent by its permanent id, with its current version and its system deployment.
-func (s *AgentsService) GetById(ctx context.Context, agentId string) (*AgentByIdResponse, error) {
-	path := "/agents/id/" + fmt.Sprintf("%v", agentId)
-
-	var result AgentByIdResponse
-	err := s.client.http.Do(ctx, RequestOptions{
-		Method: "GET",
-		Path:   path,
-	}, &result)
-	if err != nil {
-		return nil, err
-	}
-
-	return &result, nil
-}
-
-// SaveById Save Agent By Id
-//
-// Save a new version of the agent from its current version. The new version becomes current and
-// Latest; no deployment moves. To build on an older version, restore it first.
-func (s *AgentsService) SaveById(ctx context.Context, agentId string, body UpdateAgentDefinitionRequest) (*AgentVersion, error) {
-	path := "/agents/id/" + fmt.Sprintf("%v", agentId)
-
-	var result AgentVersion
-	err := s.client.http.Do(ctx, RequestOptions{
-		Method: "PUT",
-		Path:   path,
-		Body:   body,
-	}, &result)
-	if err != nil {
-		return nil, err
-	}
-
-	return &result, nil
-}
-
-// DeleteById Delete Agent By Id
-//
-// Delete the agent with all its versions, deployments and shares. Refused (409) while any
-// deployment other than the system deployment is enabled: disable those first.
-func (s *AgentsService) DeleteById(ctx context.Context, agentId string) error {
-	path := "/agents/id/" + fmt.Sprintf("%v", agentId)
-
-	err := s.client.http.Do(ctx, RequestOptions{
-		Method: "DELETE",
-		Path:   path,
-	}, nil)
-	if err != nil {
-		return err
-	}
-
-	return nil
 }
