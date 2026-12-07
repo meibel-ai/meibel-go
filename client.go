@@ -19,6 +19,7 @@ type MeibelClient struct {
 	Datasources *DatasourcesService
 	Documents *DocumentsService
 	ExecutionPolicies *ExecutionPoliciesService
+	Integrations *IntegrationsService
 	MetadataModelCatalog *MetadataModelCatalogService
 	Sessions *SessionsService
 }
@@ -108,6 +109,7 @@ func NewClient(opts ...ClientOption) *MeibelClient {
 	c.Datasources = &DatasourcesService{client: c}
 	c.Documents = &DocumentsService{client: c}
 	c.ExecutionPolicies = &ExecutionPoliciesService{client: c}
+	c.Integrations = &IntegrationsService{client: c}
 	c.MetadataModelCatalog = &MetadataModelCatalogService{client: c}
 	c.Sessions = &SessionsService{client: c}
 	c.Agents.Deployments = &DeploymentsService{client: c}

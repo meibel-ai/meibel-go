@@ -296,6 +296,14 @@ type AgentVersionSummary struct {
 	CommitMessage *string `json:"commit_message,omitempty"`
 }
 
+// AllowedStream A stream a config allows, and which of its columns are allowed.
+type AllowedStream struct {
+	// Stream name
+	Name string `json:"name"`
+	// Allowed columns — '*' for all, or a list of column names
+	Columns interface{} `json:"columns,omitempty"`
+}
+
 // Artifact A generated artifact/file from the chat agent.
 type Artifact struct {
 	ArtifactId string `json:"artifact_id"`
@@ -760,22 +768,48 @@ const (
 	CloudStorageConnectorSummaryProviderGcs CloudStorageConnectorSummaryProvider = "gcs"
 )
 
-// ConnectorConfig Datasource connection configuration. Exactly one connector type must be set.
+// ConfigResponse A named, reusable settings bundle under an integration.
+type ConfigResponse struct {
+	// Config id — pass as `config_id` when creating a datasource
+	Id string `json:"id"`
+	// Integration this config belongs to
+	IntegrationId string `json:"integration_id"`
+	// Label for this settings bundle
+	Name string `json:"name"`
+	// What this config is for
+	Description *string `json:"description,omitempty"`
+	// Non-secret settings
+	Config map[string]interface{} `json:"config,omitempty"`
+	// Streams allowed for datasources built on this config — null means unrestricted
+	Streams []AllowedStream `json:"streams,omitempty"`
+	// Whether this is the integration's default config
+	IsDefault *bool `json:"is_default,omitempty"`
+	// Projects granted access to this config — empty means org-wide
+	Projects []string `json:"projects,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// ConnectorConfig Datasource connection configuration. Omit it entirely for a file-upload datasource.
+//
+// 
+// 'integration' is the one type for every integration-backed source (databases, SaaS apps, web crawls and so on).
+// Which connector it uses comes from the integration itself, so the set of sources is not fixed here.
+// 'cloud_storage' is the older direct bucket connection and takes no credentials.
 type ConnectorConfig struct {
-	// Connector type — set the matching config object: 'database' → database, 'cloud_storage' → cloud_storage, 'web_crawl' → web_crawl
+	// Connector type — 'integration' → set `integration` (the integration decides the source); 'cloud_storage' → set `cloud_storage`
 	Type string `json:"type"`
-	Database *DatabaseConnector `json:"database,omitempty"`
+	// Direct bucket connection without credentials — prefer an integration for private buckets
 	CloudStorage *CloudStorageConnector `json:"cloud_storage,omitempty"`
-	WebCrawl *WebCrawlConnector `json:"web_crawl,omitempty"`
+	Integration *IntegrationConnector `json:"integration,omitempty"`
 }
 
 // ConnectorConfigType represents the possible values for type.
 type ConnectorConfigType string
 
 const (
-	ConnectorConfigTypeDatabase ConnectorConfigType = "database"
 	ConnectorConfigTypeCloudStorage ConnectorConfigType = "cloud_storage"
-	ConnectorConfigTypeWebCrawl ConnectorConfigType = "web_crawl"
+	ConnectorConfigTypeIntegration ConnectorConfigType = "integration"
 )
 
 // ConnectorSummary Public-facing connector summary returned on datasource reads. Strips infra details that
@@ -787,6 +821,7 @@ type ConnectorSummary struct {
 	Type string `json:"type"`
 	CloudStorage *CloudStorageConnectorSummary `json:"cloud_storage,omitempty"`
 	WebCrawl *WebCrawlConnector `json:"web_crawl,omitempty"`
+	Integration *IntegrationConnectorSummary `json:"integration,omitempty"`
 }
 
 // ConnectorSummaryType represents the possible values for type.
@@ -796,6 +831,8 @@ const (
 	ConnectorSummaryTypeDatabase ConnectorSummaryType = "database"
 	ConnectorSummaryTypeCloudStorage ConnectorSummaryType = "cloud_storage"
 	ConnectorSummaryTypeWebCrawl ConnectorSummaryType = "web_crawl"
+	ConnectorSummaryTypeIntegration ConnectorSummaryType = "integration"
+	ConnectorSummaryTypeFileUpload ConnectorSummaryType = "file_upload"
 )
 
 // CreateAgentArtifactRequest Request model for creating a new agent artifact.
@@ -1056,18 +1093,6 @@ type DataElementSearchRequest struct {
 	Stage []string `json:"stage,omitempty"`
 	// Only files whose stage status is one of these: `in_progress`, `complete`, `failed`, `partial`. With `stage`, both must match: `stage=[parsing]` and `stage_status=[failed]` finds the files that failed to parse
 	StageStatus []string `json:"stage_status,omitempty"`
-}
-
-// DatabaseConnector Connect to a relational database.
-type DatabaseConnector struct {
-	// Database host address
-	Host string `json:"host"`
-	// Database port
-	Port int64 `json:"port"`
-	// Database name
-	Database string `json:"database"`
-	// Schema name (defaults to public)
-	SchemaName *string `json:"schema_name,omitempty"`
 }
 
 // DatasourceListResponse List of datasources visible to the caller.
@@ -1506,6 +1531,55 @@ type IngestStatusResponse struct {
 	Summary *IngestRunSummary `json:"summary,omitempty"`
 	// True when more ingest work is waiting to run after this one, such as an upload that arrived while it ran
 	Queued *bool `json:"queued,omitempty"`
+}
+
+// IntegrationConnector Connect using an existing integration's saved credentials. Integrations are created in the Meibel app.
+type IntegrationConnector struct {
+	// Id of the integration to use, from GET /integrations
+	IntegrationId string `json:"integration_id"`
+	// Saved config to use as the base — omit to use the integration's default config
+	ConfigId *string `json:"config_id,omitempty"`
+	// Partial override merged on top of the saved config
+	Config map[string]interface{} `json:"config,omitempty"`
+}
+
+// IntegrationConnectorSummary Public-facing summary of an integration-backed connector. Credentials are never included.
+type IntegrationConnectorSummary struct {
+	// Display name of the connector type this integration uses
+	ConnectorName string `json:"connector_name"`
+	// Non-credential config in effect for this datasource
+	Config map[string]interface{} `json:"config,omitempty"`
+}
+
+// IntegrationListResponse Every integration belonging to the calling customer.
+type IntegrationListResponse struct {
+	Integrations []IntegrationResponse `json:"integrations"`
+}
+
+// IntegrationResponse An integration. Never includes credentials.
+type IntegrationResponse struct {
+	// Integration id — pass as `integration_id` when creating a datasource
+	Id string `json:"id"`
+	// Connector type id
+	TypeId string `json:"type_id"`
+	// Label for this integration
+	Name string `json:"name"`
+	// What this integration is used for
+	Description *string `json:"description,omitempty"`
+	// Display name of the connector this integration uses. Null if its connector type is unavailable
+	ConnectorName *string `json:"connector_name,omitempty"`
+	// Category of the connector (Database, API, File Storage, Web, Destination, MCP). Null if its connector type is unavailable
+	Group *string `json:"group,omitempty"`
+	// Whether a datasource can be created on this integration. False for MCP and destination connectors
+	CanBackDatasource bool `json:"can_back_datasource"`
+	// Connection state, e.g. active, needs_reconnect, pending_authorization. Reconnect in the Meibel app before creating a datasource on one that needs it
+	SyncStatus *string `json:"sync_status,omitempty"`
+	// Id of the integration's default config, created with the integration. Used when a datasource is created without a `config_id`
+	ConfigId *string `json:"config_id,omitempty"`
+	// This integration's configs, limited to those visible to the request's project. Pick one for `config_id` when creating a datasource
+	Configs []ConfigResponse `json:"configs,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
 }
 
 // IssueCategory represents the possible values for IssueCategory.
