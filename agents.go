@@ -190,7 +190,7 @@ func (s *AgentsService) Delete(ctx context.Context, agentId string) error {
 // 
 // Publish a version (by version id).
 //
-// Deprecated: Publish is deprecated. Use Create instead.
+// Deprecated: Publish is deprecated. Use Agents.Deployments.Create instead.
 func (s *AgentsService) Publish(ctx context.Context, agentId string, body PublishAgentDefinitionRequest, opts *AgentsPublishOptions) (*PublishAgentDefinitionResponse, error) {
 	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/publish"
 	query := url.Values{}
