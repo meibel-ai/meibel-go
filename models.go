@@ -16,8 +16,6 @@ type AgentDeployment struct {
 	VersionId string `json:"version_id"`
 	// That version's two-word name.
 	VersionName *string `json:"version_name,omitempty"`
-	// Whether this is the agent's system deployment.
-	IsSystem *bool `json:"is_system,omitempty"`
 	// A disabled deployment takes no new sessions.
 	Enabled bool `json:"enabled"`
 	// max_iterations_per_user_message and/or message_wait_timeout_seconds for new sessions.
@@ -85,8 +83,6 @@ type AgentDetailResponse struct {
 	LastExecutionTime *time.Time `json:"last_execution_time,omitempty"`
 	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.
 	AgentId *string `json:"agent_id,omitempty"`
-	// The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.
-	SystemDeploymentId *string `json:"system_deployment_id,omitempty"`
 }
 
 // TemperatureFloat64 returns Temperature as a float64; ok is false when it is unset.
@@ -178,8 +174,6 @@ type AgentSummary struct {
 	LastExecutionTime *time.Time `json:"last_execution_time,omitempty"`
 	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.
 	AgentId *string `json:"agent_id,omitempty"`
-	// The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.
-	SystemDeploymentId *string `json:"system_deployment_id,omitempty"`
 }
 
 // AgentToolDefinition AgentToolDefinition
@@ -263,8 +257,6 @@ type AgentVersionDetailResponse struct {
 	LastExecutionTime *time.Time `json:"last_execution_time,omitempty"`
 	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.
 	AgentId *string `json:"agent_id,omitempty"`
-	// The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.
-	SystemDeploymentId *string `json:"system_deployment_id,omitempty"`
 	// The version's number within the agent.
 	VersionNumber *int64 `json:"version_number,omitempty"`
 	// Whether this is the agent's current version.
@@ -993,9 +985,9 @@ type CreateExecutionPolicyRequest struct {
 
 // CreateSessionRequest represents the CreateSessionRequest type.
 type CreateSessionRequest struct {
-	// Run this deployment of the agent, by name. Only with an agent's permanent id; with a version id it is refused (422). Not with `version`.
+	// Run this deployment of the agent, by name. With an agent's permanent id, name a `deployment` or a `version` (one of the two is required). With a version id it is refused (422).
 	Deployment *string `json:"deployment,omitempty"`
-	// Run this version of the agent: its id, its number, or "latest" (the newest saved version). Only with an agent's permanent id; with a version id it is refused (422). Not with `deployment`. With neither, an agent's permanent id runs its system deployment (409 `agent_not_deployed` when it was never deployed).
+	// Run this version of the agent: its id, its number, or "latest" (the newest saved version). With an agent's permanent id, name a `version` or a `deployment` (one of the two is required). With a version id it is refused (422).
 	Version *string `json:"version,omitempty"`
 	Prompt *string `json:"prompt,omitempty"`
 	InitialContext map[string]interface{} `json:"initial_context,omitempty"`
@@ -1983,13 +1975,6 @@ type SessionTurn struct {
 	Scores TurnScores `json:"scores"`
 }
 
-// SetSystemDeploymentRequest represents the SetSystemDeploymentRequest type.
-type SetSystemDeploymentRequest struct {
-	// The version the system deployment runs from now on.
-	VersionId string `json:"version_id"`
-	ChangeNote *string `json:"change_note,omitempty"`
-}
-
 // Source A source/citation in the response.  Every field except ``title`` is optional so that completions produced by agent platform versions that do not emit the newer provenance fields (``datasource_id``, ``original_filename``, ``page_number``, ``section_headings``, ``tool_name``, and DEL-1848's ``chunk_id``, ``item_labels``, ``regions``, ``tables``) still validate.
 type Source struct {
 	Title string `json:"title"`
@@ -2326,7 +2311,7 @@ type UpdateAgentDefinitionResponse struct {
 	Version string `json:"version"`
 }
 
-// UpdateAgentDeploymentRequest Only the fields sent change. The system deployment cannot be renamed or disabled.
+// UpdateAgentDeploymentRequest Only the fields sent change.
 type UpdateAgentDeploymentRequest struct {
 	Name *string `json:"name,omitempty"`
 	// Repoint the deployment to this version.

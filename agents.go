@@ -124,7 +124,7 @@ func (s *AgentsService) Create(ctx context.Context, body CreateAgentDefinitionRe
 
 // Get Get Agent
 //
-// Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name), its permanent `agent_id` and its `system_deployment_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
+// Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name) and its permanent `agent_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
 // 
 // With a version id (deprecated): that version, as before; its last execution is that version's.
 func (s *AgentsService) Get(ctx context.Context, agentId string) (*AgentDetailResponse, error) {
@@ -165,7 +165,7 @@ func (s *AgentsService) Update(ctx context.Context, agentId string, body UpdateA
 
 // Delete Delete Agent
 //
-// Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any deployment other than the system deployment is enabled: disable those first.
+// Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any of its deployments is enabled: disable them first.
 // 
 // With a version id (deprecated): deletes that one version, as before.
 func (s *AgentsService) Delete(ctx context.Context, agentId string) error {
@@ -184,11 +184,13 @@ func (s *AgentsService) Delete(ctx context.Context, agentId string) error {
 
 // Publish Publish Agent
 //
-// **Deprecated.** Use `PUT /agents/{agent_id}/system-deployment` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
+// **Deprecated.** Use `POST /agents/{agent_id}/deployments` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
+// 
+// Create a deployment (`POST /agents/{agent_id}/deployments`) or repoint one (`PATCH /agents/{agent_id}/deployments/{name}`), and start sessions on it by name.
 // 
 // Publish a version (by version id).
 //
-// Deprecated: Publish is deprecated. Use SetAgentSystem instead.
+// Deprecated: Publish is deprecated. Use Create instead.
 func (s *AgentsService) Publish(ctx context.Context, agentId string, body PublishAgentDefinitionRequest, opts *AgentsPublishOptions) (*PublishAgentDefinitionResponse, error) {
 	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/publish"
 	query := url.Values{}

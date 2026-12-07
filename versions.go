@@ -10,10 +10,10 @@ type VersionsService struct {
 	client *MeibelClient
 }
 
-// GetAgentHistory Get Agent Version History
+// History Get Agent Version History
 //
 // The agent's change history, newest first: saves, restores and publishes, with who and why.
-func (s *VersionsService) GetAgentHistory(ctx context.Context, agentId string) (*AgentVersionHistoryResponse, error) {
+func (s *VersionsService) History(ctx context.Context, agentId string) (*AgentVersionHistoryResponse, error) {
 	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/versions/history"
 
 	var result AgentVersionHistoryResponse
@@ -28,10 +28,10 @@ func (s *VersionsService) GetAgentHistory(ctx context.Context, agentId string) (
 	return &result, nil
 }
 
-// GetAgent Get Agent Version
+// Get Get Agent Version
 //
 // One version of the agent, with its full configuration.
-func (s *VersionsService) GetAgent(ctx context.Context, agentId string, version string) (*AgentVersionDetailResponse, error) {
+func (s *VersionsService) Get(ctx context.Context, agentId string, version string) (*AgentVersionDetailResponse, error) {
 	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/versions/" + fmt.Sprintf("%v", version)
 
 	var result AgentVersionDetailResponse
@@ -46,11 +46,11 @@ func (s *VersionsService) GetAgent(ctx context.Context, agentId string, version 
 	return &result, nil
 }
 
-// RestoreAgent Restore Agent Version
+// Restore Restore Agent Version
 //
 // Make a version the agent's current version, so the next save builds on it. It copies nothing
 // and moves no deployment.
-func (s *VersionsService) RestoreAgent(ctx context.Context, agentId string, version string, body *RestoreAgentVersionRequest) (*AgentVersion, error) {
+func (s *VersionsService) Restore(ctx context.Context, agentId string, version string, body *RestoreAgentVersionRequest) (*AgentVersion, error) {
 	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/versions/" + fmt.Sprintf("%v", version) + "/restore"
 
 	var result AgentVersion
