@@ -22,7 +22,7 @@ func (s *TablesService) List(ctx context.Context, datasourceId string, opts *Tab
 	path := "/datasources/" + fmt.Sprintf("%v", datasourceId) + "/tables"
 	query := url.Values{}
 	if opts != nil && opts.IncludeColumns != nil {
-		query.Set("include_columns", fmt.Sprintf("%v", *opts.IncludeColumns))
+		query.Set("include_columns", FormValue(*opts.IncludeColumns))
 	}
 
 	var result []TagTable

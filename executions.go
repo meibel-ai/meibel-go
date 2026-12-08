@@ -22,24 +22,32 @@ type ExecutionsListOptions struct {
 	SortOrder *string
 }
 
+// ExecutionsListItemsOptions contains optional parameters for ListItems.
+type ExecutionsListItemsOptions struct {
+	// Return items after this data_element_id (the previous page's next_after)
+	After *string
+	// Items per page
+	Limit *int64
+}
+
 // List List Batch Executions
 func (s *ExecutionsService) List(ctx context.Context, opts *ExecutionsListOptions) (*GetBatchExecutionsResponse, error) {
 	path := "/batch-executions"
 	query := url.Values{}
 	if opts != nil && opts.InputDatasourceId != nil {
-		query.Set("input_datasource_id", fmt.Sprintf("%v", *opts.InputDatasourceId))
+		query.Set("input_datasource_id", FormValue(*opts.InputDatasourceId))
 	}
 	if opts != nil && opts.Offset != nil {
-		query.Set("offset", fmt.Sprintf("%v", *opts.Offset))
+		query.Set("offset", FormValue(*opts.Offset))
 	}
 	if opts != nil && opts.Limit != nil {
-		query.Set("limit", fmt.Sprintf("%v", *opts.Limit))
+		query.Set("limit", FormValue(*opts.Limit))
 	}
 	if opts != nil && opts.SortBy != nil {
-		query.Set("sort_by", fmt.Sprintf("%v", *opts.SortBy))
+		query.Set("sort_by", FormValue(*opts.SortBy))
 	}
 	if opts != nil && opts.SortOrder != nil {
-		query.Set("sort_order", fmt.Sprintf("%v", *opts.SortOrder))
+		query.Set("sort_order", FormValue(*opts.SortOrder))
 	}
 
 	var result GetBatchExecutionsResponse
@@ -89,14 +97,37 @@ func (s *ExecutionsService) GetById(ctx context.Context, executionId string) (*B
 }
 
 // UpdateById Update Batch Execution By Id
+//
+// Batch executions are updated by the platform only; this endpoint is no longer part of the API.
+//
+// Deprecated: UpdateById is deprecated. Batch executions are updated by the platform only; this endpoint is no longer part of the API.
 func (s *ExecutionsService) UpdateById(ctx context.Context, executionId string, body UpdateBatchExecutionRequest) (*BatchExecutionResponse, error) {
-	path := "/batch-executions/id/" + fmt.Sprintf("%v", executionId)
+	return nil, fmt.Errorf("%w: UpdateById: %s", ErrEndpointRemoved, "Batch executions are updated by the platform only; this endpoint is no longer part of the API.")
+}
 
-	var result BatchExecutionResponse
+// ListItems List Batch Execution Items
+//
+// One page of a batch execution's items, running or finished, ordered by data_element_id.
+// 
+// Each item carries its live state and, once an attempt has settled, `result`: its full result (outputs,
+// error, warnings, issues, attempts, timestamps). This is where a batch's per-item results are read;
+// `GET /batch-executions/id/{execution_id}` no longer returns them for batches run since DEL-1890
+// (`items_paged: true`). Follow `next_after` until it is null.
+func (s *ExecutionsService) ListItems(ctx context.Context, executionId string, opts *ExecutionsListItemsOptions) (*BatchExecutionItemsPage, error) {
+	path := "/batch-executions/id/" + fmt.Sprintf("%v", executionId) + "/items"
+	query := url.Values{}
+	if opts != nil && opts.After != nil {
+		query.Set("after", FormValue(*opts.After))
+	}
+	if opts != nil && opts.Limit != nil {
+		query.Set("limit", FormValue(*opts.Limit))
+	}
+
+	var result BatchExecutionItemsPage
 	err := s.client.http.Do(ctx, RequestOptions{
-		Method: "PUT",
+		Method: "GET",
 		Path:   path,
-		Body:   body,
+		Query:  query,
 	}, &result)
 	if err != nil {
 		return nil, err

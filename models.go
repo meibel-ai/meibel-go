@@ -4,6 +4,55 @@ import (
 	"time"
 )
 
+// AgentDeployment represents the AgentDeployment type.
+type AgentDeployment struct {
+	Id string `json:"id"`
+	// Unique among the agent's deployments; how sessions and shares address it.
+	Name string `json:"name"`
+	Description *string `json:"description,omitempty"`
+	// The agent's permanent id.
+	AgentId string `json:"agent_id"`
+	// The version the deployment runs.
+	VersionId string `json:"version_id"`
+	// That version's two-word name.
+	VersionName *string `json:"version_name,omitempty"`
+	// A disabled deployment takes no new sessions.
+	Enabled bool `json:"enabled"`
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds for new sessions.
+	SessionDefaults map[string]interface{} `json:"session_defaults,omitempty"`
+	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
+	ExecutionPolicy map[string]interface{} `json:"execution_policy,omitempty"`
+	CreatedBy *string `json:"created_by,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	UpdatedBy *string `json:"updated_by,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// AgentDeploymentChange represents the AgentDeploymentChange type.
+type AgentDeploymentChange struct {
+	Id string `json:"id"`
+	// create, repoint, update, enable, disable, rename, delete or publish.
+	Kind string `json:"kind"`
+	Actor *string `json:"actor,omitempty"`
+	FromVersionId *string `json:"from_version_id,omitempty"`
+	ToVersionId *string `json:"to_version_id,omitempty"`
+	Note *string `json:"note,omitempty"`
+	Changes map[string]interface{} `json:"changes,omitempty"`
+	// Where the change came from: api, dashboard, or null.
+	Source *string `json:"source,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+}
+
+// AgentDeploymentHistoryResponse represents the AgentDeploymentHistoryResponse type.
+type AgentDeploymentHistoryResponse struct {
+	Data []AgentDeploymentChange `json:"data"`
+}
+
+// AgentDeploymentsResponse represents the AgentDeploymentsResponse type.
+type AgentDeploymentsResponse struct {
+	Data []AgentDeployment `json:"data"`
+}
+
 // AgentDetailResponse represents the AgentDetailResponse type.
 type AgentDetailResponse struct {
 	Id string `json:"id"`
@@ -32,19 +81,39 @@ type AgentDetailResponse struct {
 	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
 	LastExecutionStatus *string `json:"last_execution_status,omitempty"`
 	LastExecutionTime *time.Time `json:"last_execution_time,omitempty"`
+	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.
+	AgentId *string `json:"agent_id,omitempty"`
 }
 
-// AgentExecutionDetailsResponse AgentExecutionDetailsResponse
+// TemperatureFloat64 returns Temperature as a float64; ok is false when it is unset.
+func (m AgentDetailResponse) TemperatureFloat64() (value float64, ok bool) {
+	return NumberAsFloat64(m.Temperature)
+}
+
+// AgentExecutionDetailsResponse A session's details: the agent runner's, with where it ran and who started it. Same name as the
+//
+// runner's model, so the public schema keeps its name and only gains fields.
 type AgentExecutionDetailsResponse struct {
 	AgentId string `json:"agent_id"`
 	AgentName string `json:"agent_name"`
 	Version string `json:"version"`
 	Status string `json:"status"`
+	IsPinned *bool `json:"is_pinned,omitempty"`
 	Messages []MessageEntry `json:"messages"`
 	ToolActivity []ToolActivityEntry `json:"tool_activity"`
 	TokenUsage []map[string]interface{} `json:"token_usage"`
 	FileParsing []FileParseEntry `json:"file_parsing"`
 	Result []ArtifactEntry `json:"result"`
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
+	SessionExecutionPolicy map[string]interface{} `json:"session_execution_policy,omitempty"`
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
+	EffectiveExecutionPolicy map[string]interface{} `json:"effective_execution_policy,omitempty"`
+	// The agent's permanent id. `agent_id` here is the id of the version the session ran.
+	PermanentAgentId *string `json:"permanent_agent_id,omitempty"`
+	// The deployment the session ran on; null when it ran on none.
+	DeploymentId *string `json:"deployment_id,omitempty"`
+	// The Meibel user id of whoever started the session; null when not recorded.
+	Owner *string `json:"owner,omitempty"`
 }
 
 // AgentIdentityContext Identifies the agent, workflow, and tool context that produced the scored output.
@@ -99,8 +168,12 @@ type AgentSummary struct {
 	LlmModel string `json:"llm_model"`
 	ToolCount int64 `json:"tool_count"`
 	DatasourceCount int64 `json:"datasource_count"`
+	// Agent tags, e.g. 'batch-agent' and 'batch-definition:<id>' on agents a unified batch definition created.
+	Tags []string `json:"tags,omitempty"`
 	LastExecutionStatus *string `json:"last_execution_status,omitempty"`
 	LastExecutionTime *time.Time `json:"last_execution_time,omitempty"`
+	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.
+	AgentId *string `json:"agent_id,omitempty"`
 }
 
 // AgentToolDefinition AgentToolDefinition
@@ -113,7 +186,7 @@ type AgentToolDefinition struct {
 	Description *string `json:"description,omitempty"`
 	// Tool config passed to activity via tool_context (datasource_id, base_prompt, etc.)
 	Config map[string]interface{} `json:"config,omitempty"`
-	// Optional override for the tool's parameters schema
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
 	ParametersSchema map[string]interface{} `json:"parameters_schema,omitempty"`
 	// When to use this tool (injected into system prompt)
 	UseFor []string `json:"use_for,omitempty"`
@@ -123,6 +196,81 @@ type AgentToolDefinition struct {
 	RequireApproval *bool `json:"require_approval,omitempty"`
 	// Message to display when requesting approval (supports {{variable}} templates)
 	ApprovalMessage *string `json:"approval_message,omitempty"`
+}
+
+// AgentVersion represents the AgentVersion type.
+type AgentVersion struct {
+	// The version's number within the agent.
+	Version *int64 `json:"version,omitempty"`
+	// The version's id.
+	VersionId string `json:"version_id"`
+	// The version's two-word name.
+	VersionName string `json:"version_name"`
+	// The number of the version it was saved from.
+	ParentVersion *int64 `json:"parent_version,omitempty"`
+	// Whether this is the agent's current version.
+	IsCurrent bool `json:"is_current"`
+	CreatedBy *string `json:"created_by,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// AgentVersionChange represents the AgentVersionChange type.
+type AgentVersionChange struct {
+	// update (a save), restore, publish, or delete.
+	Kind string `json:"kind"`
+	Actor *string `json:"actor,omitempty"`
+	FromVersion *int64 `json:"from_version,omitempty"`
+	FromVersionId *string `json:"from_version_id,omitempty"`
+	ToVersion *int64 `json:"to_version,omitempty"`
+	ToVersionId *string `json:"to_version_id,omitempty"`
+	Note *string `json:"note,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// AgentVersionDetailResponse One version's full configuration. `id` is the version id and `version` its two-word name.
+type AgentVersionDetailResponse struct {
+	Id string `json:"id"`
+	Name string `json:"name"`
+	DisplayName string `json:"display_name"`
+	CatalogUrn string `json:"catalog_urn"`
+	Version string `json:"version"`
+	ParentVersion *string `json:"parent_version,omitempty"`
+	Type string `json:"type"`
+	Description *string `json:"description,omitempty"`
+	LlmModel string `json:"llm_model"`
+	FallbackModels []string `json:"fallback_models"`
+	Datasources []string `json:"datasources"`
+	Instructions string `json:"instructions"`
+	Tools []map[string]interface{} `json:"tools"`
+	Artifacts []string `json:"artifacts"`
+	ConfidenceConfigs []string `json:"confidence_configs"`
+	Temperature interface{} `json:"temperature"`
+	MaxTokens *int64 `json:"max_tokens,omitempty"`
+	Tags []string `json:"tags"`
+	Icon *string `json:"icon,omitempty"`
+	CreatedBy *string `json:"created_by,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	// Execution policy applied to this agent's sessions.
+	ExecutionPolicy *ExecutionPolicy `json:"execution_policy,omitempty"`
+	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
+	LastExecutionStatus *string `json:"last_execution_status,omitempty"`
+	LastExecutionTime *time.Time `json:"last_execution_time,omitempty"`
+	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.
+	AgentId *string `json:"agent_id,omitempty"`
+	// The version's number within the agent.
+	VersionNumber *int64 `json:"version_number,omitempty"`
+	// Whether this is the agent's current version.
+	IsCurrent *bool `json:"is_current,omitempty"`
+}
+
+// TemperatureFloat64 returns Temperature as a float64; ok is false when it is unset.
+func (m AgentVersionDetailResponse) TemperatureFloat64() (value float64, ok bool) {
+	return NumberAsFloat64(m.Temperature)
+}
+
+// AgentVersionHistoryResponse represents the AgentVersionHistoryResponse type.
+type AgentVersionHistoryResponse struct {
+	Data []AgentVersionChange `json:"data"`
 }
 
 // AgentVersionListResponse represents the AgentVersionListResponse type.
@@ -146,6 +294,14 @@ type AgentVersionSummary struct {
 	IsPublished bool `json:"is_published"`
 	PublishedAt *time.Time `json:"published_at,omitempty"`
 	CommitMessage *string `json:"commit_message,omitempty"`
+}
+
+// AllowedStream A stream a config allows, and which of its columns are allowed.
+type AllowedStream struct {
+	// Stream name
+	Name string `json:"name"`
+	// Allowed columns — '*' for all, or a list of column names
+	Columns interface{} `json:"columns,omitempty"`
 }
 
 // Artifact A generated artifact/file from the chat agent.
@@ -226,8 +382,10 @@ type BatchDefinitionFilters struct {
 	Regex *string `json:"regex,omitempty"`
 	// Filter Data Elements by content type
 	MediaTypes []string `json:"media_types,omitempty"`
-	// Recipe-pinned subset of Data Element IDs.
+	// Recipe-pinned subset of Data Element IDs (at most 25,000).
 	ElementIds []string `json:"element_ids,omitempty"`
+	// Glob patterns of input files to skip, e.g. `["*.tmp", "__MACOSX/"]`. Absent, null or `[]` = skip nothing; a list is used exactly as given. A pattern without `/` matches a file name (the last path segment) in any folder; a pattern ending in `/` (no other `/`) matches a folder name anywhere in the path, so everything under it is skipped. `*` matches any characters within one name, `?` exactly one; matching ignores case. Any other `/` (leading or in the middle) and `**` are rejected, as are empty patterns, control characters, patterns over 200 characters and more than 100 patterns. On update, a `filters` object without `exclude` (or with null) keeps the current list.
+	Exclude []string `json:"exclude,omitempty"`
 }
 
 // BatchDefinitionResponse Full BatchDefinition snapshot.
@@ -242,19 +400,93 @@ type BatchDefinitionResponse struct {
 	AgentUrn string `json:"agent_urn"`
 	AgentSpecJson map[string]interface{} `json:"agent_spec_json"`
 	InputDatasourceId string `json:"input_datasource_id"`
-	// Optional override for the tool's parameters schema
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
 	Filters map[string]interface{} `json:"filters,omitempty"`
 	OutputDatasourceId *string `json:"output_datasource_id,omitempty"`
 	UserMessage *string `json:"user_message,omitempty"`
 	Concurrency int64 `json:"concurrency"`
 	RetryLimit int64 `json:"retry_limit"`
-	RecurrenceCron *string `json:"recurrence_cron,omitempty"`
 	Description *string `json:"description,omitempty"`
 	ExecutionPolicy *ExecutionPolicy `json:"execution_policy,omitempty"`
 	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
+	Mode *string `json:"mode,omitempty"`
+	// 'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = worker default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422.
+	ItemTimeoutSeconds *int64 `json:"item_timeout_seconds,omitempty"`
+	// Unified mode only. Time limit for one attempt of one unit: the whole file for a single-file item, one sheet for a workbook. The same limit applies to items and sheets, and each retry is a new attempt with its own limit. Default 86,400 s (1 day). Replaces item_timeout_seconds on unified definitions. In seconds (60-604800); null = the default. Null for other modes, and for unified definitions using the default.
+	AttemptTimeoutSeconds *int64 `json:"attempt_timeout_seconds,omitempty"`
+	// Unified mode: catalog URN of the transform agent version this definition pins; null for other modes.
+	TransformAgentUrn *string `json:"transform_agent_urn,omitempty"`
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
+	TransformAgentSpecJson map[string]interface{} `json:"transform_agent_spec_json,omitempty"`
+	// Unified mode: URN of the target artifact; null for other modes. The artifact describes ONE record. Each output file (one per input file) is a list of records: 0, 1 or N, always a list. If the artifact's top level is already an array, its `items` is used as the record and the create/update response carries a warning.
+	ArtifactUrn *string `json:"artifact_urn,omitempty"`
+	// Unified mode: extraction-specific instructions given to both agents (appended to the extract agent's instructions, passed to transform_file as `guidance`); null when none or for other modes.
+	GuidancePrompt *string `json:"guidance_prompt,omitempty"`
+	// Unified mode only. Trigger: an item (input file) yields no usable records (the run was clean but produced zero records, or every field of every record is empty). When true (default): the item fails, with a fatal 'no_records_extracted' issue, or 'empty_input' when every sheet of the file is blank. When false: the item succeeds with an 'empty_output' / 'empty_input' warning. Every definition has a value (default true); other modes ignore it.
+	FailItemOnNoRecords *bool `json:"fail_item_on_no_records,omitempty"`
+	// Unified mode only. Trigger: a non-blank sheet of a structured file yields no usable records. When true: the item fails with a fatal 'no_records_extracted' issue naming the sheet. When false (default): the item carries a per-sheet warning instead. Blank sheets never fail an item on their own. Every definition has a value (default false); other modes ignore it.
+	FailItemOnSubItemNoRecords *bool `json:"fail_item_on_sub_item_no_records,omitempty"`
+	// Unified mode only. Trigger: a sheet of a workbook fails (any 'process_failed' cause). When true (default, the behaviour before this setting existed): the item fails and the other sheets' outputs are removed. When false: the other sheets' outputs are kept and the item succeeds; the failed sheet is reported as a sheet-level error (code 'sub_item_failed', severity 'error', with the sheet name and its error message). If every sheet fails, the item fails either way. Every definition has a value (default true); other modes ignore it.
+	FailItemOnSubItemError *bool `json:"fail_item_on_sub_item_error,omitempty"`
+	// Unified mode only, and only for structured inputs (CSV, TSV, JSON, JSONL, XLSX, XLS, Parquet: the files that go to the transform agent). Trigger: a source row that the extraction treats as a record has no value in the source for one of the artifact's required fields. When true (default, the behaviour before this setting existed): the sheet or file holding that row fails (a failed sheet is then handled by fail_item_on_sub_item_error). When false: such rows are left out of the output and listed for review (an audit file next to the output and a 'source_missing_required_values' warning). A required value that is present in the source but missing from the output is always an error, whatever this setting. On unstructured inputs (PDFs and other files that go to the extract agent) a missing required value is always a failure; this setting does not apply to them. Every definition has a value (default true); other modes ignore it.
+	FailOnSourceMissingRequiredValues *bool `json:"fail_on_source_missing_required_values,omitempty"`
+	// Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Every definition has a value (default true); other modes ignore it.
+	SkipHiddenSubItems *bool `json:"skip_hidden_sub_items,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	CreatedBy string `json:"created_by"`
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	// Deprecated: removed from the API; ignored and not sent. Scheduled batch definitions were removed.
+	RecurrenceCron *string `json:"-"`
+}
+
+// BatchExecutionItemState One item of a batch execution: its live state and, once an attempt has settled, its full result.
+type BatchExecutionItemState struct {
+	// The input data element
+	DataElementId *string `json:"data_element_id,omitempty"`
+	// The input file's name
+	Filename *string `json:"filename,omitempty"`
+	// Unified runs: 'extract' or 'transform'
+	Route *string `json:"route,omitempty"`
+	// queued, running, retrying, succeeded, failed, skipped or cancelled
+	State *string `json:"state,omitempty"`
+	// The current (or last) attempt; 0 before the first
+	Attempt *int64 `json:"attempt,omitempty"`
+	MaxAttempts *int64 `json:"max_attempts,omitempty"`
+	// Increases with every state change of the item
+	Version *int64 `json:"version,omitempty"`
+	Error *string `json:"error,omitempty"`
+	// Output artifact names
+	OutputArtifacts []string `json:"output_artifacts,omitempty"`
+	IssueCounts map[string]int64 `json:"issue_counts,omitempty"`
+	Issues []map[string]interface{} `json:"issues,omitempty"`
+	IssuesTruncated *bool `json:"issues_truncated,omitempty"`
+	IssuesOmitted *int64 `json:"issues_omitted,omitempty"`
+	QueuedAt *string `json:"queued_at,omitempty"`
+	StartedAt *string `json:"started_at,omitempty"`
+	FinishedAt *string `json:"finished_at,omitempty"`
+	StateChangedAt *string `json:"state_changed_at,omitempty"`
+	AttemptTimes []map[string]interface{} `json:"attempt_times,omitempty"`
+	// The item's full result (outputs, error, warnings, issues, attempts, timestamps), the same shape as a batch execution's items[] used to be. Null while the item has no settled attempt.
+	Result *BatchItemResult `json:"result,omitempty"`
+}
+
+// BatchExecutionItemsPage One page of a batch execution's items, ordered by data_element_id.
+type BatchExecutionItemsPage struct {
+	BatchExecutionId string `json:"batch_execution_id"`
+	BatchStatus *string `json:"batch_status,omitempty"`
+	TotalItems *int64 `json:"total_items,omitempty"`
+	Succeeded *int64 `json:"succeeded,omitempty"`
+	Failed *int64 `json:"failed,omitempty"`
+	Skipped *int64 `json:"skipped,omitempty"`
+	Active *int64 `json:"active,omitempty"`
+	RetryQueue *int64 `json:"retry_queue,omitempty"`
+	TotalRetries *int64 `json:"total_retries,omitempty"`
+	OutputDatasourceId *string `json:"output_datasource_id,omitempty"`
+	// Where the items come from: 'table' (stored results), 'workflow' (a running batch's live state), 'stored' (results of an older finished batch) or 'unavailable' (counters only).
+	Source *string `json:"source,omitempty"`
+	Items []BatchExecutionItemState `json:"items,omitempty"`
+	// Pass as `after` to read the next page; null on the last page
+	NextAfter *string `json:"next_after,omitempty"`
 }
 
 // BatchExecutionResponse Response shape for a single batch execution. The legacy `batch_spec_json` / `agent_spec_json` / `agent_urn` / `input_datasource_id` fields are kept for client compatibility (DEL-1376 §5.5) — they are reconstructed from the linked BatchDefinition by the router, not stored on the execution row.
@@ -266,23 +498,81 @@ type BatchExecutionResponse struct {
 	CustomerId string `json:"customer_id"`
 	ProjectId string `json:"project_id"`
 	AgentUrn *string `json:"agent_urn,omitempty"`
-	// Optional override for the tool's parameters schema
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
 	BatchSpecJson map[string]interface{} `json:"batch_spec_json,omitempty"`
 	AgentSpecJson map[string]interface{} `json:"agent_spec_json,omitempty"`
+	// Unified mode: catalog URN of the transform agent the definition pins; null for other modes.
+	TransformAgentUrn *string `json:"transform_agent_urn,omitempty"`
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
+	TransformAgentSpecJson map[string]interface{} `json:"transform_agent_spec_json,omitempty"`
 	InputDatasourceId *string `json:"input_datasource_id,omitempty"`
 	OutputDatasourceId *string `json:"output_datasource_id,omitempty"`
-	// Optional override for the tool's parameters schema
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
 	InputOverrides map[string]interface{} `json:"input_overrides,omitempty"`
 	TotalItems *int64 `json:"total_items,omitempty"`
 	Succeeded *int64 `json:"succeeded,omitempty"`
 	Failed *int64 `json:"failed,omitempty"`
+	// Unified mode: items not processed because the unstructured file had no parsed copy yet (item status 'skipped'). Counted in total_items, not in succeeded or failed. Null when the worker did not report it.
+	Skipped *int64 `json:"skipped,omitempty"`
+	// Deprecated: use `issue_counts`. Null on unified runs since ARS 0.0.111 (DEL-1835; ARS still accepts it from an older worker but no longer returns it) and always null for 'extract' / 'transform' runs. Was: succeeded items per warning code (DEL-1819).
+	WarningCounts map[string]int64 `json:"warning_counts,omitempty"`
+	// Deprecated: use `issue_counts`. Null on unified runs since ARS 0.0.111 (DEL-1835; ARS still accepts it from an older worker but no longer returns it) and always null for 'extract' / 'transform' runs. Was: succeeded items per warning category (DEL-1819).
+	WarningCategoryCounts map[string]int64 `json:"warning_category_counts,omitempty"`
+	// Unified mode (DEL-1835): issue totals over every item, succeeded and failed, by_severity, by_category and by_code; each entry has occurrences (issues, summed over their count) and items (items with at least one such issue). The gap between errors and fatal issues is what the definition's settings tolerated. Null for 'extract' / 'transform' runs and runs reported by a worker from before DEL-1835.
+	IssueCounts *IssueCounts `json:"issue_counts,omitempty"`
+	// Unified mode (DEL-1835): sheets that failed across the run, including those tolerated because fail_item_on_sub_item_error is false (their item succeeded). Null for 'extract' / 'transform' runs and runs reported by a worker from before DEL-1835.
+	FailedSubItems *int64 `json:"failed_sub_items,omitempty"`
 	StartTime time.Time `json:"start_time"`
 	EndTime *time.Time `json:"end_time,omitempty"`
 	Status string `json:"status"`
 	// Overall error message
 	Error *string `json:"error,omitempty"`
-	// Per-item results (populated on completion by status callback)
+	// Per-item results of runs from before DEL-1890 (populated on completion by the status callback). Null when `items_paged` is true: read the items from GET /batch-execution/id/{id}/items instead (each item's `result` has this shape).
 	Items []BatchItemResult `json:"items,omitempty"`
+	// DEL-1903: where a finished run's files landed (unified runs whose items are paged, `items_paged`). Null while running, for runs with no issues (extract / transform), and for runs with inline `items` (compute it from those).
+	ItemBuckets *RunItemBuckets `json:"item_buckets,omitempty"`
+	// DEL-1890: true when the run's items are only available paged, from GET /batch-execution/id/{id}/items (every run started since DEL-1890; up to 25,000 items). `items` is then null.
+	ItemsPaged *bool `json:"items_paged,omitempty"`
+	// DEL-1750: the number of input files skipped because they matched the definition's filters.exclude; they never became items (not counted in total_items). Set once the input listing has finished (0 when nothing was excluded); null before that, and for runs on the V1 batch engine, which does not record it.
+	ExcludedFiles *int64 `json:"excluded_files,omitempty"`
+	// DEL-1750: up to 5 names of the input files skipped because they matched the definition's filters.exclude (they never became items), in listing order. Set (possibly empty) when `excluded_files` is set; null otherwise.
+	ExcludedFileExamples []string `json:"excluded_file_examples,omitempty"`
+}
+
+// BatchItemAttemptTime One attempt of an item (DEL-1878).
+type BatchItemAttemptTime struct {
+	// 1 for the first attempt
+	Attempt *int64 `json:"attempt,omitempty"`
+	// When the attempt started. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z.
+	StartedAt *string `json:"started_at,omitempty"`
+	// When the attempt settled; null while it runs. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z.
+	EndedAt *string `json:"ended_at,omitempty"`
+}
+
+// BatchItemIssue One thing worth reporting about an item: a failure, a problem that was tolerated, or a fact.
+type BatchItemIssue struct {
+	// What happened, e.g. 'required_value_missing'. Each code has a fixed severity and category; see BATCH_DEFINITION_API.md, 'Issues', for the list.
+	Code string `json:"code"`
+	// 'error': something failed or was lost. 'warning': the output may be incomplete or questionable. 'info': a fact with no quality impact. Fixed per code; a definition setting never changes it.
+	Severity IssueSeverity `json:"severity"`
+	// The kind of problem, for filtering.
+	Category IssueCategory `json:"category"`
+	// Whether this issue failed its unit (the item, or the sheet). Decided by the setting named in decided_by, or fixed for the code when decided_by is null.
+	Fatal bool `json:"fatal"`
+	// Whether running the unit again could give a different result. False only when the cause was proven to lie in the input or in the configuration. A setting never changes it.
+	Retryable bool `json:"retryable"`
+	// The definition setting that made the issue fatal or not (e.g. 'fail_item_on_sub_item_error'). Null when no setting governs it.
+	DecidedBy *string `json:"decided_by,omitempty"`
+	// Where the issue happened.
+	Scope *IssueScope `json:"scope,omitempty"`
+	// A self-contained, human-readable explanation. Never contains cell values.
+	Message string `json:"message"`
+	// How many occurrences this issue stands for (e.g. rows).
+	Count *int64 `json:"count,omitempty"`
+	// The attempt of the unit that produced the issue: 1 for the first, 2 for the first retry.
+	Attempt *int64 `json:"attempt,omitempty"`
+	// Code-specific data, documented per code. Not needed to sort, filter or flag issues.
+	Details map[string]interface{} `json:"details,omitempty"`
 }
 
 // BatchItemResult Per-item result from the Temporal workflow.
@@ -290,9 +580,29 @@ type BatchItemResult struct {
 	InputDataElementId string `json:"input_data_element_id"`
 	Filename string `json:"filename"`
 	Status string `json:"status"`
+	// DEL-1891: the input data element's path relative to the input datasource's root (e.g. 'folderA/spec.pdf'; an archive member 'folderA/thread.eml/quote.pdf'), set by the worker from DEL-1891 on. `filename` stays the display name. Absent (null) for items from older runs, whose filenames were unique within the run.
+	SourcePath *string `json:"source_path,omitempty"`
 	Error *string `json:"error,omitempty"`
+	// Deprecated, always null since ARS 0.0.111 (DEL-1835): use the code of the item's fatal issue in `issues`. Unified runs only ever had it (DEL-1827, 'process_failed' / 'no_records_extracted' / 'empty_input'); ARS still accepts it from an older worker but no longer returns it.
+	ErrorReason *string `json:"error_reason,omitempty"`
 	OutputArtifacts []map[string]interface{} `json:"output_artifacts,omitempty"`
 	Attempts *int64 `json:"attempts,omitempty"`
+	// Deprecated (unified runs): use `issues`. On unified runs this list is derived from `issues` and will be removed for unified runs once `issues` is complete; 'extract' / 'transform' runs keep it unchanged. Non-fatal findings about the item; a succeeded item can carry them. Each is an object with a 'code' and a 'category' to filter on, plus code-specific keys. On unified runs a 'severity' key is not returned (since ARS 0.0.111; use issues[].severity); warnings of other modes never had one. Category 'input' (unified mode, DEL-1827): 'empty_input' (the input, or a sheet of it, is blank; artifact, filenames) and 'hidden_sub_items_skipped' (hidden or very-hidden sheets of the workbook were skipped because the definition's skip_hidden_sub_items is true; artifact, filename = the workbook, sheets = the skipped sheet names). Category 'output_quality' (unified mode, DEL-1819): 'empty_output' (the run was clean but yielded no records, or every field of every record empty; artifacts, filenames), 'mostly_empty_record' (records with at least 80% of their fields empty; artifact, filename, message, records, fields, mostly_empty_records = 0-based indices (first 20), mostly_empty_record_count) and 'mostly_empty_output' (at least half of the records are mostly empty; artifact, filename, message, records, fields, empty_values, empty_fields, mostly_empty_record_count), and (DEL-1834) 'sub_item_failed' (a sheet failed and the definition's fail_item_on_sub_item_error is false, so the other sheets were kept; artifact, filename, sheet, message, retryable) and 'source_missing_required_values' (rows whose source has no value for a required field were left out because the definition's fail_on_source_missing_required_values is false; structured inputs only; the full list is in a '.skipped.json' file next to the output). Category 'schema_mismatch': 'unrecognized_artifact_key' (keys, declared_empty), 'unrecognized_nested_field' (paths, total), 'missing_required_artifact'. Category 'serialization': 'artifact_serialization_failed'. Category 'grounding': 'bbox_extraction_failed' (artifact). Unknown codes have category 'other'. Warnings stored before 0.0.107 have no category. Empty when there are none.
+	Warnings []map[string]interface{} `json:"warnings,omitempty"`
+	// Unified mode (DEL-1835): every error, warning and info about the item, succeeded or failed, as one typed list. Each issue has a code, a severity ('info' / 'warning' / 'error', fixed per code), a category, whether it was fatal (failed its unit: the item or a sheet), whether it is retryable, the setting that decided fatal (decided_by), where it happened (scope), a self-contained message, a count, the attempt that produced it, and code-specific details. The item's status and error are derived from its issues. Null for 'extract' / 'transform' runs and for items reported by a worker from before DEL-1835.
+	Issues []BatchItemIssue `json:"issues,omitempty"`
+	// Unified mode (DEL-1836): the item's overall time limit in seconds, computed by the worker as attempt_timeout_seconds x units x (1 + retry_limit) plus a margin, where units is 1 for a single file and the number of data sheets for a workbook. A ceiling, not an expected runtime (a UI can show "may take up to N"). Null for 'extract' / 'transform' runs and for items reported by a worker from before DEL-1836.
+	TimeoutSeconds *int64 `json:"timeout_seconds,omitempty"`
+	// When the batch listed the item (every item, skipped included). ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878.
+	QueuedAt *string `json:"queued_at,omitempty"`
+	// When the item's first attempt started. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null if it never ran, or for items from before DEL-1878.
+	StartedAt *string `json:"started_at,omitempty"`
+	// When the item reached its final state (succeeded, failed, cancelled or skipped). ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878.
+	FinishedAt *string `json:"finished_at,omitempty"`
+	// When the item entered its current state. A stored item is final, so this is its finished_at when the worker did not report state_changed_at. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878.
+	StateChangedAt *string `json:"state_changed_at,omitempty"`
+	// One entry per attempt: {attempt, started_at, ended_at} (ended_at null while it runs). Timestamps: ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878.
+	AttemptTimes []BatchItemAttemptTime `json:"attempt_times,omitempty"`
 }
 
 // BodySendChatMessageStream represents the Body_sendChatMessageStream type.
@@ -301,7 +611,20 @@ type BodySendChatMessageStream struct {
 	TimeoutSeconds *int64 `json:"timeout_seconds,omitempty"`
 	IncludeThinking *bool `json:"include_thinking,omitempty"`
 	IncludeToolActivity *bool `json:"include_tool_activity,omitempty"`
+	Pages []string `json:"pages,omitempty"`
 	Files []string `json:"files,omitempty"`
+}
+
+// BodySendRun represents the Body_sendRun type.
+type BodySendRun struct {
+	UserMessage *string `json:"user_message,omitempty"`
+	TimeoutSeconds *int64 `json:"timeout_seconds,omitempty"`
+	IncludeThinking *bool `json:"include_thinking,omitempty"`
+	IncludeToolActivity *bool `json:"include_tool_activity,omitempty"`
+	Pages []string `json:"pages,omitempty"`
+	Files []string `json:"files,omitempty"`
+	// Opt-in extras; repeat the field for more than one. `outputs`: `run` adds `outputs` (the answer with its citations, its turn and its scores) to its reply, and `run/stream` sends one `citation` event per citation and then one `output` event just before the final `completion`. Without `include`, the reply and the events are exactly as before.
+	Include []IncludeOption `json:"include,omitempty"`
 }
 
 // BodySendRunStream represents the Body_sendRunStream type.
@@ -311,7 +634,10 @@ type BodySendRunStream struct {
 	IncludeThinking *bool `json:"include_thinking,omitempty"`
 	IncludeToolActivity *bool `json:"include_tool_activity,omitempty"`
 	StreamDeltas *bool `json:"stream_deltas,omitempty"`
+	Pages []string `json:"pages,omitempty"`
 	Files []string `json:"files,omitempty"`
+	// Opt-in extras; repeat the field for more than one. `outputs`: `run` adds `outputs` (the answer with its citations, its turn and its scores) to its reply, and `run/stream` sends one `citation` event per citation and then one `output` event just before the final `completion`. Without `include`, the reply and the events are exactly as before.
+	Include []IncludeOption `json:"include,omitempty"`
 }
 
 // BoundingBox represents the BoundingBox type.
@@ -327,7 +653,7 @@ type BoundingBox struct {
 type CallToAction struct {
 	Label string `json:"label"`
 	Action string `json:"action"`
-	// Optional override for the tool's parameters schema
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
 	ActionData map[string]interface{} `json:"action_data,omitempty"`
 }
 
@@ -368,6 +694,44 @@ type ChatResponse struct {
 	Artifacts []Artifact `json:"artifacts,omitempty"`
 }
 
+// Citation One numbered source of an answer. Fields the agent did not record are absent, not null.
+type Citation struct {
+	// The number the answer text uses: `[n]`
+	N int64 `json:"n"`
+	// `document` or `table` (a data query). An open set.
+	Kind string `json:"kind"`
+	Title *string `json:"title,omitempty"`
+	Url *string `json:"url,omitempty"`
+	// The cited passage, or for a table the rows' summary
+	Snippet *string `json:"snippet,omitempty"`
+	DatasourceId *string `json:"datasource_id,omitempty"`
+	DataElementId *string `json:"data_element_id,omitempty"`
+	OriginalFilename *string `json:"original_filename,omitempty"`
+	PageNumber *int64 `json:"page_number,omitempty"`
+	SectionHeadings []string `json:"section_headings,omitempty"`
+	RelevanceScore *float64 `json:"relevance_score,omitempty"`
+	ToolName *string `json:"tool_name,omitempty"`
+	// The cited chunk of the document
+	ChunkId *string `json:"chunk_id,omitempty"`
+	// Element types in the chunk, such as text or table
+	ItemLabels []string `json:"item_labels,omitempty"`
+	// Where the chunk is on its pages
+	Regions []CitationRegion `json:"regions,omitempty"`
+	// The tables a data query read
+	Tables []string `json:"tables,omitempty"`
+}
+
+// CitationRegion One box of the cited passage on a page, in PDF points (Docling coordinates).
+type CitationRegion struct {
+	Page int64 `json:"page"`
+	L float64 `json:"l"`
+	T float64 `json:"t"`
+	R float64 `json:"r"`
+	B float64 `json:"b"`
+	// `BOTTOMLEFT` or `TOPLEFT`
+	CoordOrigin *string `json:"coord_origin,omitempty"`
+}
+
 // CloudStorageConnector Connect to a cloud storage bucket.
 type CloudStorageConnector struct {
 	// Cloud storage provider
@@ -404,22 +768,48 @@ const (
 	CloudStorageConnectorSummaryProviderGcs CloudStorageConnectorSummaryProvider = "gcs"
 )
 
-// ConnectorConfig Datasource connection configuration. Exactly one connector type must be set.
+// ConfigResponse A named, reusable settings bundle under an integration.
+type ConfigResponse struct {
+	// Config id — pass as `config_id` when creating a datasource
+	Id string `json:"id"`
+	// Integration this config belongs to
+	IntegrationId string `json:"integration_id"`
+	// Label for this settings bundle
+	Name string `json:"name"`
+	// What this config is for
+	Description *string `json:"description,omitempty"`
+	// Non-secret settings
+	Config map[string]interface{} `json:"config,omitempty"`
+	// Streams allowed for datasources built on this config — null means unrestricted
+	Streams []AllowedStream `json:"streams,omitempty"`
+	// Whether this is the integration's default config
+	IsDefault *bool `json:"is_default,omitempty"`
+	// Projects granted access to this config — empty means org-wide
+	Projects []string `json:"projects,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// ConnectorConfig Datasource connection configuration. Omit it entirely for a file-upload datasource.
+//
+// 
+// 'integration' is the one type for every integration-backed source (databases, SaaS apps, web crawls and so on).
+// Which connector it uses comes from the integration itself, so the set of sources is not fixed here.
+// 'cloud_storage' is the older direct bucket connection and takes no credentials.
 type ConnectorConfig struct {
-	// Connector type — set the matching config object: 'database' → database, 'cloud_storage' → cloud_storage, 'web_crawl' → web_crawl
+	// Connector type — 'integration' → set `integration` (the integration decides the source); 'cloud_storage' → set `cloud_storage`
 	Type string `json:"type"`
-	Database *DatabaseConnector `json:"database,omitempty"`
+	// Direct bucket connection without credentials — prefer an integration for private buckets
 	CloudStorage *CloudStorageConnector `json:"cloud_storage,omitempty"`
-	WebCrawl *WebCrawlConnector `json:"web_crawl,omitempty"`
+	Integration *IntegrationConnector `json:"integration,omitempty"`
 }
 
 // ConnectorConfigType represents the possible values for type.
 type ConnectorConfigType string
 
 const (
-	ConnectorConfigTypeDatabase ConnectorConfigType = "database"
 	ConnectorConfigTypeCloudStorage ConnectorConfigType = "cloud_storage"
-	ConnectorConfigTypeWebCrawl ConnectorConfigType = "web_crawl"
+	ConnectorConfigTypeIntegration ConnectorConfigType = "integration"
 )
 
 // ConnectorSummary Public-facing connector summary returned on datasource reads. Strips infra details that
@@ -431,6 +821,7 @@ type ConnectorSummary struct {
 	Type string `json:"type"`
 	CloudStorage *CloudStorageConnectorSummary `json:"cloud_storage,omitempty"`
 	WebCrawl *WebCrawlConnector `json:"web_crawl,omitempty"`
+	Integration *IntegrationConnectorSummary `json:"integration,omitempty"`
 }
 
 // ConnectorSummaryType represents the possible values for type.
@@ -440,6 +831,8 @@ const (
 	ConnectorSummaryTypeDatabase ConnectorSummaryType = "database"
 	ConnectorSummaryTypeCloudStorage ConnectorSummaryType = "cloud_storage"
 	ConnectorSummaryTypeWebCrawl ConnectorSummaryType = "web_crawl"
+	ConnectorSummaryTypeIntegration ConnectorSummaryType = "integration"
+	ConnectorSummaryTypeFileUpload ConnectorSummaryType = "file_upload"
 )
 
 // CreateAgentArtifactRequest Request model for creating a new agent artifact.
@@ -473,6 +866,8 @@ type CreateAgentDefinitionRequest struct {
 	Description *string `json:"description,omitempty"`
 	// LLM model to use
 	LlmModel *string `json:"llm_model,omitempty"`
+	// LLM provider name (e.g. Anthropic, OpenAI)
+	LlmModelProvider *string `json:"llm_model_provider,omitempty"`
 	// List of fallback models
 	FallbackModels []string `json:"fallback_models,omitempty"`
 	// Datasource IDs the agent has access to
@@ -495,7 +890,30 @@ type CreateAgentDefinitionRequest struct {
 	ExecutionPolicy *ExecutionPolicy `json:"execution_policy,omitempty"`
 	// IDs of stored ExecutionPolicies to compose
 	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
+	// Meibel-managed tags for internal distinctions. Write-once at create; immutable afterward. Not editable via update.
+	SystemTags []string `json:"system_tags,omitempty"`
 	AdditionalProperties map[string]interface{} `json:"additional_properties,omitempty"`
+}
+
+// TemperatureFloat64 returns Temperature as a float64; ok is false when it is unset.
+func (m CreateAgentDefinitionRequest) TemperatureFloat64() (value float64, ok bool) {
+	return NumberAsFloat64(m.Temperature)
+}
+
+// CreateAgentDeploymentRequest represents the CreateAgentDeploymentRequest type.
+type CreateAgentDeploymentRequest struct {
+	// 1-63 lowercase letters, digits or hyphens; unique among the agent's deployments.
+	Name string `json:"name"`
+	// The version to run.
+	VersionId string `json:"version_id"`
+	Description *string `json:"description,omitempty"`
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds for new sessions.
+	SessionDefaults map[string]interface{} `json:"session_defaults,omitempty"`
+	// Stored policies composed into every session.
+	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
+	// An inline policy composed into every session.
+	ExecutionPolicy map[string]interface{} `json:"execution_policy,omitempty"`
+	ChangeNote *string `json:"change_note,omitempty"`
 }
 
 // CreateAgentResponse represents the CreateAgentResponse type.
@@ -504,6 +922,8 @@ type CreateAgentResponse struct {
 	Name string `json:"name"`
 	DisplayName string `json:"display_name"`
 	Version string `json:"version"`
+	// The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.
+	AgentId *string `json:"agent_id,omitempty"`
 }
 
 // CreateArtifactSchemaResponse represents the CreateArtifactSchemaResponse type.
@@ -516,10 +936,10 @@ type CreateArtifactSchemaResponse struct {
 
 // CreateBatchDefinitionRequest Create a new BatchDefinition lineage.
 type CreateBatchDefinitionRequest struct {
-	// Kebab-case label (non-unique within tenant)
+	// Free-form display label (non-unique within tenant)
 	Name string `json:"name"`
-	// AgentDefinition ID; resolved + pinned at creation time
-	AgentId string `json:"agent_id"`
+	// AgentDefinition ID; resolved + pinned at creation time. Required for 'extract'/'transform'; not allowed for 'unified' (ARS creates the agents).
+	AgentId string `json:"agent_id,omitempty"`
 	// Datasource holding the input Data Elements
 	InputDatasourceId string `json:"input_datasource_id"`
 	Filters *BatchDefinitionFilters `json:"filters,omitempty"`
@@ -528,13 +948,33 @@ type CreateBatchDefinitionRequest struct {
 	UserMessage *string `json:"user_message,omitempty"`
 	Concurrency *int64 `json:"concurrency,omitempty"`
 	RetryLimit *int64 `json:"retry_limit,omitempty"`
-	// Cron expression validated by croniter; not yet scheduled in DEL-1376.
-	RecurrenceCron *string `json:"recurrence_cron,omitempty"`
 	Description *string `json:"description,omitempty"`
 	// Inline execution policy constraints (datasources, tools)
 	ExecutionPolicy *ExecutionPolicy `json:"execution_policy,omitempty"`
 	// IDs of stored ExecutionPolicies to compose
 	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
+	// 'extract': the agent's artifacts are written per item. 'transform': a transform tool writes the output file per item. 'unified': ARS creates an extract agent and a transform agent from `artifact_urn` (+ `guidance_prompt`), and each file goes to one of them by type.
+	Mode *string `json:"mode,omitempty"`
+	// 'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = worker default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422.
+	ItemTimeoutSeconds *int64 `json:"item_timeout_seconds,omitempty"`
+	// Unified mode only. Time limit for one attempt of one unit: the whole file for a single-file item, one sheet for a workbook. The same limit applies to items and sheets, and each retry is a new attempt with its own limit. Default 86,400 s (1 day). Replaces item_timeout_seconds on unified definitions. In seconds (60-604800); null = the default.
+	AttemptTimeoutSeconds *int64 `json:"attempt_timeout_seconds,omitempty"`
+	// Unified mode only (required): URN of the target artifact. The artifact describes ONE record. Each output file (one per input file) is a list of records: 0, 1 or N, always a list. If the artifact's top level is already an array, its `items` is used as the record and the create/update response carries a warning.
+	ArtifactUrn *string `json:"artifact_urn,omitempty"`
+	// Unified mode only (optional): extraction-specific instructions given to both agents.
+	GuidancePrompt *string `json:"guidance_prompt,omitempty"`
+	// Unified mode only. Trigger: an item (input file) yields no usable records (the run was clean but produced zero records, or every field of every record is empty). When true (default): the item fails, with a fatal 'no_records_extracted' issue, or 'empty_input' when every sheet of the file is blank. When false: the item succeeds with an 'empty_output' / 'empty_input' warning. Omitted = true.
+	FailItemOnNoRecords *bool `json:"fail_item_on_no_records,omitempty"`
+	// Unified mode only. Trigger: a non-blank sheet of a structured file yields no usable records. When true: the item fails with a fatal 'no_records_extracted' issue naming the sheet. When false (default): the item carries a per-sheet warning instead. Blank sheets never fail an item on their own. Omitted = false.
+	FailItemOnSubItemNoRecords *bool `json:"fail_item_on_sub_item_no_records,omitempty"`
+	// Unified mode only. Trigger: a sheet of a workbook fails (any 'process_failed' cause). When true (default, the behaviour before this setting existed): the item fails and the other sheets' outputs are removed. When false: the other sheets' outputs are kept and the item succeeds; the failed sheet is reported as a sheet-level error (code 'sub_item_failed', severity 'error', with the sheet name and its error message). If every sheet fails, the item fails either way. Omitted = true.
+	FailItemOnSubItemError *bool `json:"fail_item_on_sub_item_error,omitempty"`
+	// Unified mode only, and only for structured inputs (CSV, TSV, JSON, JSONL, XLSX, XLS, Parquet: the files that go to the transform agent). Trigger: a source row that the extraction treats as a record has no value in the source for one of the artifact's required fields. When true (default, the behaviour before this setting existed): the sheet or file holding that row fails (a failed sheet is then handled by fail_item_on_sub_item_error). When false: such rows are left out of the output and listed for review (an audit file next to the output and a 'source_missing_required_values' warning). A required value that is present in the source but missing from the output is always an error, whatever this setting. On unstructured inputs (PDFs and other files that go to the extract agent) a missing required value is always a failure; this setting does not apply to them. Omitted = true.
+	FailOnSourceMissingRequiredValues *bool `json:"fail_on_source_missing_required_values,omitempty"`
+	// Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Omitted = true.
+	SkipHiddenSubItems *bool `json:"skip_hidden_sub_items,omitempty"`
+	// Deprecated: removed from the API; ignored and not sent. Scheduled batch definitions were removed.
+	RecurrenceCron *string `json:"-"`
 }
 
 // CreateBatchDefinitionResponse Compact post-create payload mirroring CreateAgentDefinitionResponse.
@@ -543,6 +983,12 @@ type CreateBatchDefinitionResponse struct {
 	CatalogUrn string `json:"catalog_urn"`
 	Name string `json:"name"`
 	Version string `json:"version"`
+	// Unified mode: id of the extract agent version ARS created (handles unstructured files); null for other modes.
+	ExtractAgentId *string `json:"extract_agent_id,omitempty"`
+	// Unified mode: id of the transform agent version ARS created (handles structured files); null for other modes.
+	TransformAgentId *string `json:"transform_agent_id,omitempty"`
+	// Non-blocking warnings about the definition. Any mode: concurrency is above the organization's batch concurrency limit (the batch will run at most that many items at once). Unified mode also: the output datasource is the input datasource, or the target artifact is already a list.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // CreateBatchExecutionRequest Legacy request body for POST /batch-execution/ (pre-DEL-1376 compat shim).
@@ -560,6 +1006,8 @@ type CreateDatasourceRequest struct {
 	Connector *ConnectorConfig `json:"connector,omitempty"`
 	// Optional metadata extraction config to apply after creation
 	MetadataConfig *MetadataConfigRequest `json:"metadata_config,omitempty"`
+	// Parse priority for this datasource's ingests. Defaults to 'standard'
+	ParsePriority *ParsePriority `json:"parse_priority,omitempty"`
 }
 
 // CreateExecutionPolicyRequest CreateExecutionPolicyRequest
@@ -574,6 +1022,10 @@ type CreateExecutionPolicyRequest struct {
 
 // CreateSessionRequest represents the CreateSessionRequest type.
 type CreateSessionRequest struct {
+	// Run this deployment of the agent, by name. With an agent's permanent id, name a `deployment` or a `version` (one of the two is required). With a version id it is refused (422).
+	Deployment *string `json:"deployment,omitempty"`
+	// Run this version of the agent: its id, its number, or "latest" (the newest saved version). With an agent's permanent id, name a `version` or a `deployment` (one of the two is required). With a version id it is refused (422).
+	Version *string `json:"version,omitempty"`
 	Prompt *string `json:"prompt,omitempty"`
 	InitialContext map[string]interface{} `json:"initial_context,omitempty"`
 	MaxIterationsPerUserMessage *int64 `json:"max_iterations_per_user_message,omitempty"`
@@ -617,6 +1069,18 @@ type DataElementResponse struct {
 	CreatedAt *string `json:"created_at,omitempty"`
 	// ISO 8601 last-update timestamp
 	UpdatedAt *string `json:"updated_at,omitempty"`
+	// Path of the file within the datasource
+	Path *string `json:"path,omitempty"`
+	// Size of the file in bytes, as discovered in storage
+	Size *int64 `json:"size,omitempty"`
+	// The processing stage the file last reached: `discovery`, `parsing` or `ingestion`. An open set: new stages may be added, so treat an unknown value as a stage you do not track
+	Stage *string `json:"stage,omitempty"`
+	// How the file fared in that stage: `in_progress`, `complete`, `failed` or `partial`. An open set, like `stage`
+	StageStatus *string `json:"stage_status,omitempty"`
+	// Why the stage failed or was partial, when it did
+	StageReason *string `json:"stage_reason,omitempty"`
+	// True when the file changed in storage after it was last processed, so its content is out of date until the next ingest
+	IsStale *bool `json:"is_stale,omitempty"`
 }
 
 // DataElementSearchRequest Body for searching data elements on a datasource.
@@ -625,24 +1089,18 @@ type DataElementSearchRequest struct {
 	RegexFilter *string `json:"regex_filter,omitempty"`
 	// Filter by MIME types
 	MediaTypeFilters []string `json:"media_type_filters,omitempty"`
-}
-
-// DatabaseConnector Connect to a relational database.
-type DatabaseConnector struct {
-	// Database host address
-	Host string `json:"host"`
-	// Database port
-	Port int64 `json:"port"`
-	// Database name
-	Database string `json:"database"`
-	// Schema name (defaults to public)
-	SchemaName *string `json:"schema_name,omitempty"`
+	// Only files whose last stage is one of these: `discovery`, `parsing`, `ingestion`
+	Stage []string `json:"stage,omitempty"`
+	// Only files whose stage status is one of these: `in_progress`, `complete`, `failed`, `partial`. With `stage`, both must match: `stage=[parsing]` and `stage_status=[failed]` finds the files that failed to parse
+	StageStatus []string `json:"stage_status,omitempty"`
 }
 
 // DatasourceListResponse List of datasources visible to the caller.
 type DatasourceListResponse struct {
 	// Datasources in the caller's project
 	Datasources []DatasourceResponse `json:"datasources"`
+	// Only when paging with `page_size` or `page_cursor`: pass to the next request as `page_cursor` to fetch the next page. Null when there are no more pages
+	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
 // DatasourceResponse A datasource with its latest sync/ingest state and (optionally) table details.
@@ -653,6 +1111,8 @@ type DatasourceResponse struct {
 	Name string `json:"name"`
 	// What this datasource contains
 	Description string `json:"description"`
+	// Parse priority for this datasource's ingests
+	ParsePriority *ParsePriority `json:"parse_priority,omitempty"`
 	// Connection configuration (summary — infra details like buckets, roles, and hosts are not echoed back)
 	Connector ConnectorSummary `json:"connector"`
 	// ISO 8601 creation timestamp
@@ -793,18 +1253,32 @@ type DownloadJobResponse struct {
 	StatusUrl string `json:"status_url"`
 }
 
+// ExecuteBatchDefinitionRequest Optional request body for executing a BatchDefinition with execution policy.
+type ExecuteBatchDefinitionRequest struct {
+	// IDs of stored ExecutionPolicies to compose
+	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
+	// Inline execution policy (composed with stored policies if both provided)
+	ExecutionPolicy *ExecutionPolicy `json:"execution_policy,omitempty"`
+	// 'extract' and 'transform' definitions only: per-run override of the definition's item_timeout_seconds (seconds, 60-21600). A 422 on a unified definition, which uses attempt_timeout_seconds.
+	ItemTimeoutSeconds *int64 `json:"item_timeout_seconds,omitempty"`
+}
+
 // ExecuteBatchDefinitionResponse ExecuteBatchDefinitionResponse
 type ExecuteBatchDefinitionResponse struct {
 	ExecutionId string `json:"execution_id"`
 	WorkflowId string `json:"workflow_id"`
+	// Non-blocking warnings about this run, e.g. the definition's concurrency is above the organization's batch concurrency limit, so the batch runs at most that many items at once (fewer while the organization's other batches are running).
+	Warnings []string `json:"warnings,omitempty"`
 }
 
-// ExecutionPolicy Session-level access constraints (hardrails) for data and tools.  Controls what data an agent session can access and what tools it can use. Constraints are enforced by the platform at runtime — the agent cannot bypass them.  Multiple policies can be composed: stored policies (by ID) and/or an inline policy are structurally merged. Overlapping datasource or tool entries are combined with ``$and`` (intersection semantics).  All filter fields use MongoDB-style constraint operators. Plain values are automatically normalized to ``{"$eq": value}``.
+// ExecutionPolicy Session-level access constraints (hardrails) for data and tools.  Controls what data an agent session can access and what tools it can use. Constraints are enforced by the platform at runtime — the agent cannot bypass them.  The authored document has two sections, ``datasources`` and ``mcp_servers``. Every tool is addressed under whatever provides it: datasource tools under their datasource, everything else under its MCP server. There is no top-level ``tools`` section, and one is rejected rather than ignored: a policy written against the pre-0.5.6 shape must fail loudly instead of loading with no tool constraints.  Multiple policies can be composed: stored policies (by ID) and/or an inline policy are structurally merged. Overlapping datasource, server or tool entries are combined with ``$and`` (intersection semantics).  All filter fields use $-prefixed constraint operators. Plain values are automatically normalized to ``{"$eq": value}``.
 type ExecutionPolicy struct {
 	// Per-datasource access controls, keyed by datasource_id. Each entry can disable the datasource entirely or apply TAG/RAG filters to restrict which data is accessible.
 	Datasources map[string]DatasourceView `json:"datasources,omitempty"`
-	// Per-tool access controls, keyed by tool instance name. Each entry can disable the tool entirely or constrain its parameters to specific values or ranges.
-	Tools map[string]ToolConfig `json:"tools,omitempty"`
+	// Server-wide access controls for MCP tools, keyed by the spec entry name that provides them. The 'global' entry applies to every tool the server exposes, including tools discovered after the policy was written. Resolved into per-tool entries before enforcement.
+	McpServers map[string]McpServerConfig `json:"mcp_servers,omitempty"`
+	// Deprecated: removed from the API; ignored and not sent. Per-tool access controls moved to mcp_servers.<server>.tools.
+	Tools map[string]ToolConfig `json:"-"`
 }
 
 // ExecutionPolicyResponse ExecutionPolicyResponse
@@ -817,6 +1291,14 @@ type ExecutionPolicyResponse struct {
 	ExecutionPolicy ExecutionPolicy `json:"execution_policy"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// FailedFile A file of an upload that was not stored.
+type FailedFile struct {
+	// Name of the file as it was uploaded
+	Filename string `json:"filename"`
+	// Why the file was not stored
+	Error *string `json:"error,omitempty"`
 }
 
 // FieldSummary represents the FieldSummary type.
@@ -859,6 +1341,10 @@ type FileUploadSyncResponse struct {
 	ContinuationToken *string `json:"continuation_token,omitempty"`
 	// URL to poll for ingest status. Only set when `trigger_ingest=true` was supplied
 	IngestUrl *string `json:"ingest_url,omitempty"`
+	// Identifier of this upload — read its per-file results again at GET /datasources/{id}/uploads/{upload_id}
+	UploadId *string `json:"upload_id,omitempty"`
+	// Files of this upload that were not stored, with the reason. Empty when every file was stored
+	FailedFiles []FailedFile `json:"failed_files,omitempty"`
 }
 
 // FilesSummaryResponse File-count summary across the datasource's content.
@@ -892,6 +1378,13 @@ type HttpValidationError struct {
 	Detail []ValidationError `json:"detail,omitempty"`
 }
 
+// IncludeOption represents the possible values for IncludeOption.
+type IncludeOption string
+
+const (
+	IncludeOptionOutputs IncludeOption = "outputs"
+)
+
 // IngestCountsResponse File counts broken down by ingest method for the latest run.
 type IngestCountsResponse struct {
 	// Counts for the RAG ingest method
@@ -924,10 +1417,84 @@ type IngestMethodSummary struct {
 	Adds *int64 `json:"adds,omitempty"`
 	// Files re-processed because they changed
 	Updates *int64 `json:"updates,omitempty"`
-	// Files that errored during processing
+	// Files that failed during processing. Failed files are counted against the method that indexes documents (`RAG`), since that is where the run reports them
 	Errors *int64 `json:"errors,omitempty"`
 	// Files that produced warnings during processing
 	Warnings *int64 `json:"warnings,omitempty"`
+}
+
+// IngestRun One ingest run of one method, from the datasource's ingest history.
+type IngestRun struct {
+	// Identifier of the run. List its files at GET /datasources/{id}/ingest-runs/{run_id}/files
+	RunId string `json:"run_id"`
+	// Ingest method the run belongs to (e.g. `RAG`, `TAG`, `RefGraph`). One ingest of a datasource has a run for each method it uses
+	Method string `json:"method"`
+	// ISO 8601 timestamp of the first file the run recorded
+	StartedAt *string `json:"started_at,omitempty"`
+	// ISO 8601 timestamp of the last file the run recorded
+	CompletedAt *string `json:"completed_at,omitempty"`
+	// Files the run recorded
+	Files *int64 `json:"files,omitempty"`
+	// Files the run added
+	Added *int64 `json:"added,omitempty"`
+	// Files the run re-processed because they changed
+	Updated *int64 `json:"updated,omitempty"`
+}
+
+// IngestRunFailure Why an ingest run stopped.
+type IngestRunFailure struct {
+	// The stage that failed, such as `discovery`, `documents` or `run`. An open set
+	Stage string `json:"stage"`
+	// A stable code for the failure, such as `stage_failed`
+	Code string `json:"code"`
+	// What went wrong, for a person to read
+	Message string `json:"message"`
+}
+
+// IngestRunFile A file an ingest run recorded.
+type IngestRunFile struct {
+	// ID of the data element
+	DataElementId string `json:"data_element_id"`
+	// Name of the data element, when it still exists
+	Name *string `json:"name,omitempty"`
+	// Path of the data element, when it still exists
+	Path *string `json:"path,omitempty"`
+	// What the run did with the file: `added` or `updated`. An open set
+	Operation string `json:"operation"`
+	// Ingest method that recorded the file
+	Method string `json:"method"`
+	// ISO 8601 timestamp when the run recorded the file
+	IngestedAt string `json:"ingested_at"`
+}
+
+// IngestRunFilesResponse The files one ingest run recorded.
+type IngestRunFilesResponse struct {
+	// ID of the datasource
+	DatasourceId string `json:"datasource_id"`
+	// Identifier of the run
+	RunId string `json:"run_id"`
+	// Files the run recorded, newest first. Empty for a run this datasource does not have
+	Items []IngestRunFile `json:"items"`
+}
+
+// IngestRunListResponse A datasource's ingest runs, newest first.
+type IngestRunListResponse struct {
+	// Page of ingest runs
+	Items []IngestRun `json:"items"`
+	// Pass to the next request as `cursor` to fetch the next page. Null when there are no more pages
+	NextCursor *string `json:"next_cursor,omitempty"`
+	// True if more pages are available
+	HasNext *bool `json:"has_next,omitempty"`
+}
+
+// IngestRunSummary File counts of a finished ingest run.
+type IngestRunSummary struct {
+	// Files the run processed
+	Processed *int64 `json:"processed,omitempty"`
+	// Files the run processed successfully
+	Succeeded *int64 `json:"succeeded,omitempty"`
+	// Files the run failed to process. List them with GET /datasources/{id}/data-elements?stage_status=failed
+	Failed *int64 `json:"failed,omitempty"`
 }
 
 // IngestStatus represents the possible values for IngestStatus.
@@ -956,12 +1523,124 @@ type IngestStatusResponse struct {
 	CompletedAt *string `json:"completed_at,omitempty"`
 	// Per-method progress and counts for this run
 	Methods []IngestMethodSummary `json:"methods,omitempty"`
+	// How the run ended, once it has: `succeeded`, `completed_with_errors` (it finished but some files or steps failed) or `failed` (it stopped). Null while it runs
+	Outcome *string `json:"outcome,omitempty"`
+	// Why the run stopped, when `outcome` is `failed`
+	Failure *IngestRunFailure `json:"failure,omitempty"`
+	// Files the run processed, succeeded and failed, once it has finished
+	Summary *IngestRunSummary `json:"summary,omitempty"`
+	// True when more ingest work is waiting to run after this one, such as an upload that arrived while it ran
+	Queued *bool `json:"queued,omitempty"`
 }
+
+// IntegrationConnector Connect using an existing integration's saved credentials. Integrations are created in the Meibel app.
+type IntegrationConnector struct {
+	// Id of the integration to use, from GET /integrations
+	IntegrationId string `json:"integration_id"`
+	// Saved config to use as the base — omit to use the integration's default config
+	ConfigId *string `json:"config_id,omitempty"`
+	// Partial override merged on top of the saved config
+	Config map[string]interface{} `json:"config,omitempty"`
+}
+
+// IntegrationConnectorSummary Public-facing summary of an integration-backed connector. Credentials are never included.
+type IntegrationConnectorSummary struct {
+	// Display name of the connector type this integration uses
+	ConnectorName string `json:"connector_name"`
+	// Non-credential config in effect for this datasource
+	Config map[string]interface{} `json:"config,omitempty"`
+}
+
+// IntegrationListResponse Every integration belonging to the calling customer.
+type IntegrationListResponse struct {
+	Integrations []IntegrationResponse `json:"integrations"`
+}
+
+// IntegrationResponse An integration. Never includes credentials.
+type IntegrationResponse struct {
+	// Integration id — pass as `integration_id` when creating a datasource
+	Id string `json:"id"`
+	// Connector type id
+	TypeId string `json:"type_id"`
+	// Label for this integration
+	Name string `json:"name"`
+	// What this integration is used for
+	Description *string `json:"description,omitempty"`
+	// Display name of the connector this integration uses. Null if its connector type is unavailable
+	ConnectorName *string `json:"connector_name,omitempty"`
+	// Category of the connector (Database, API, File Storage, Web, Destination, MCP). Null if its connector type is unavailable
+	Group *string `json:"group,omitempty"`
+	// Whether a datasource can be created on this integration. False for MCP and destination connectors
+	CanBackDatasource bool `json:"can_back_datasource"`
+	// Connection state, e.g. active, needs_reconnect, pending_authorization. Reconnect in the Meibel app before creating a datasource on one that needs it
+	SyncStatus *string `json:"sync_status,omitempty"`
+	// Id of the integration's default config, created with the integration. Used when a datasource is created without a `config_id`
+	ConfigId *string `json:"config_id,omitempty"`
+	// This integration's configs, limited to those visible to the request's project. Pick one for `config_id` when creating a datasource
+	Configs []ConfigResponse `json:"configs,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// IssueCategory represents the possible values for IssueCategory.
+type IssueCategory string
+
+const (
+	IssueCategoryInput IssueCategory = "input"
+	IssueCategoryExtraction IssueCategory = "extraction"
+	IssueCategoryOutput IssueCategory = "output"
+	IssueCategoryOutputQuality IssueCategory = "output_quality"
+	IssueCategorySchemaMismatch IssueCategory = "schema_mismatch"
+	IssueCategoryGrounding IssueCategory = "grounding"
+	IssueCategoryConfiguration IssueCategory = "configuration"
+	IssueCategoryInfrastructure IssueCategory = "infrastructure"
+	IssueCategoryProcessing IssueCategory = "processing"
+)
+
+// IssueCount IssueCount
+type IssueCount struct {
+	// Issues of this kind, summed over their count.
+	Occurrences int64 `json:"occurrences"`
+	// Items (succeeded or failed) with at least one issue of this kind.
+	Items int64 `json:"items"`
+}
+
+// IssueCounts Execution totals over every item, succeeded and failed.
+type IssueCounts struct {
+	// Per severity ('info', 'warning', 'error').
+	BySeverity map[string]IssueCount `json:"by_severity,omitempty"`
+	// Per category.
+	ByCategory map[string]IssueCount `json:"by_category,omitempty"`
+	// Per issue code.
+	ByCode map[string]IssueCount `json:"by_code,omitempty"`
+}
+
+// IssueScope Where the issue happened. Every field is optional.
+type IssueScope struct {
+	// The input file (or output file) the issue is about.
+	File *string `json:"file,omitempty"`
+	// The workbook sheet the issue is about.
+	Sheet *string `json:"sheet,omitempty"`
+	// 1-based row numbers in the source (sheet or file) the issue is about.
+	Rows []int64 `json:"rows,omitempty"`
+	// The output artifact the issue is about.
+	Artifact *string `json:"artifact,omitempty"`
+}
+
+// IssueSeverity represents the possible values for IssueSeverity.
+type IssueSeverity string
+
+const (
+	IssueSeverityInfo IssueSeverity = "info"
+	IssueSeverityWarning IssueSeverity = "warning"
+	IssueSeverityError IssueSeverity = "error"
+)
 
 // LegacyBatchExecutionParams LegacyBatchExecutionParams
 type LegacyBatchExecutionParams struct {
 	Concurrency *int64 `json:"concurrency,omitempty"`
 	RetryLimit *int64 `json:"retry_limit,omitempty"`
+	ItemTimeoutSeconds *int64 `json:"item_timeout_seconds,omitempty"`
 }
 
 // LegacyBatchInputConfig LegacyBatchInputConfig
@@ -975,6 +1654,8 @@ type LegacyBatchInputFilters struct {
 	Regex *string `json:"regex,omitempty"`
 	MediaTypes []string `json:"media_types,omitempty"`
 	ElementIds []string `json:"element_ids,omitempty"`
+	// Glob patterns of input files to skip, e.g. `["*.tmp", "__MACOSX/"]`. Absent, null or `[]` = skip nothing; a list is used exactly as given. A pattern without `/` matches a file name (the last path segment) in any folder; a pattern ending in `/` (no other `/`) matches a folder name anywhere in the path, so everything under it is skipped. `*` matches any characters within one name, `?` exactly one; matching ignores case. Any other `/` (leading or in the middle) and `**` are rejected, as are empty patterns, control characters, patterns over 200 characters and more than 100 patterns. On update, a `filters` object without `exclude` (or with null) keeps the current list.
+	Exclude []string `json:"exclude,omitempty"`
 	AdditionalProperties map[string]interface{} `json:"additional_properties,omitempty"`
 }
 
@@ -994,6 +1675,14 @@ type LegacyBatchSpecJson struct {
 	Output *LegacyBatchOutputConfig `json:"output,omitempty"`
 	Execution *LegacyBatchExecutionParams `json:"execution,omitempty"`
 	AdditionalProperties map[string]interface{} `json:"additional_properties,omitempty"`
+}
+
+// McpServerConfig Server-wide access controls for one MCP spec entry.  A ``type: mcp`` spec entry expands at load time into one tool per tool discovered from the virtual server, and the catalog lives in the gateway rather than in any policy. Repeating a constraint per tool therefore cannot cover a tool the server adds later, which fails open. ``global`` applies to whatever the server exposes, including tools nobody has seen yet.  Keyed by the spec entry name in ``ExecutionPolicy.mcp_servers``, which is also the prefix on each instance's tool name.  ``tools`` holds per-tool entries keyed by the server's own tool name, unprefixed (``atlassian-search``, not ``atlassian__atlassian-search``), since the section already scopes them to this server. There is no top-level ``tools`` section on the policy: every tool is addressed under whatever provides it, so there is one place to look.  ``global`` composes with a per-tool entry the same way two policies do: ``$and`` on a shared parameter, union across parameters, ``disabled`` sticky. It can only narrow, never relax.  Constraints must be flat: a parameter name mapped to an operator spec. Document-level ``$and``/``$or``/``$not`` span parameters and cannot be expanded per tool without changing meaning on tools that lack one of them, so they are rejected. See ``validate_execution_policy``.
+type McpServerConfig struct {
+	// Constraints applied to every tool this server exposes, as if written on each one individually.
+	Global *ToolConfig `json:"global,omitempty"`
+	// Per-tool access controls, keyed by the tool's own name as the server reports it (unprefixed). Composed with 'global' via $and on a shared parameter.
+	Tools map[string]ToolConfig `json:"tools,omitempty"`
 }
 
 // MeibelDocumentResult Full structured parse result (meibel format).
@@ -1106,6 +1795,15 @@ type MoveDocumentsResponse struct {
 	DocumentsCount int64 `json:"documents_count"`
 }
 
+// OutputRef Which output. Today always a turn's answer (`kind: "answer"`, `name: "answer"`).
+type OutputRef struct {
+	SessionId string `json:"session_id"`
+	Turn int64 `json:"turn"`
+	// `answer`. Outputs per tool result and per artifact come later.
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
+
 // PaginationMeta Pagination metadata included in list responses.
 type PaginationMeta struct {
 	// Total number of items matching the query
@@ -1158,10 +1856,66 @@ type PublishAgentDefinitionResponse struct {
 	PublishedBy *string `json:"published_by,omitempty"`
 }
 
-// RagConstraints Constraints for RAG (vector search) queries within a datasource.  Controls which documents the agent can retrieve via vector search.  Filters use MongoDB-style constraint dicts. Plain values are automatically normalized to ``{"$eq": value}`` on construction.  Built-in fields:   - ``data_element.__id__``: scope by data element ID   - ``data_element.__name__``: scope by original filename  Custom indexed metadata fields (e.g., ``author``, ``document_type``) are also supported when configured on the datasource.  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``
+// RagConstraints Constraints for RAG (vector search) queries within a datasource.  Controls which documents the agent can retrieve via vector search.  Filters use constraint dicts with $-prefixed operators. Plain values are automatically normalized to ``{"$eq": value}`` on construction.  Built-in fields:   - ``data_element.__id__``: scope by data element ID   - ``data_element.__name__``: scope by original filename  Custom indexed metadata fields (e.g., ``author``, ``document_type``) are also supported when configured on the datasource.  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``
 type RagConstraints struct {
-	// Optional override for the tool's parameters schema
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
 	Filter map[string]interface{} `json:"filter,omitempty"`
+}
+
+// RestoreAgentVersionRequest represents the RestoreAgentVersionRequest type.
+type RestoreAgentVersionRequest struct {
+	// Why, recorded in the version history.
+	Note *string `json:"note,omitempty"`
+}
+
+// RunItemBuckets DEL-1903: where a finished run's files landed, each file in exactly one bucket (skipped files are left out). The dashboard's Runs tab rules (unified runs only).
+type RunItemBuckets struct {
+	// Succeeded with no error or warning issue (info notes don't count)
+	Clean int64 `json:"clean"`
+	// Succeeded with at least one warning issue and no error issue
+	WarningsOnly int64 `json:"warnings_only"`
+	// Succeeded with at least one error issue (any attempt), which a setting tolerated
+	FinishedWithErrors int64 `json:"finished_with_errors"`
+	// Failed
+	Failed int64 `json:"failed"`
+}
+
+// RunOutput represents the RunOutput type.
+type RunOutput struct {
+	Ref OutputRef `json:"ref"`
+	// The answer; citations are marked `[n]`
+	Text string `json:"text"`
+	// In number order
+	Citations []Citation `json:"citations,omitempty"`
+	SignalId string `json:"signal_id"`
+	Turn int64 `json:"turn"`
+	Scores RunOutputScores `json:"scores"`
+}
+
+// RunOutputScores Scores are never final when `run` returns: `pending` or `not_configured`. Read them later with
+//
+// `GET /sessions/{session_id}/outputs?signal_id=...`.
+type RunOutputScores struct {
+	State string `json:"state"`
+	Covers *string `json:"covers,omitempty"`
+}
+
+// RunResponseWithOutputs The `run` reply. `outputs` is present only when the request asked for `include=outputs`.
+type RunResponseWithOutputs struct {
+	// Unique ID for this message exchange
+	SignalId string `json:"signal_id"`
+	// The structured response
+	Response ChatResponse `json:"response"`
+	// The assistant response in text-format
+	AssistantResponse string `json:"assistant_response"`
+	// Tool calls made during response generation
+	ToolActivity []ToolActivity `json:"tool_activity,omitempty"`
+	// LLM thinking/reasoning content
+	Thinking *string `json:"thinking,omitempty"`
+	// Token usage statistics
+	TokenUsage map[string]int64 `json:"token_usage,omitempty"`
+	// With `include=outputs` only
+	Outputs []RunOutput `json:"outputs,omitempty"`
 }
 
 // ScoreSummary Aggregated summary of scoring jobs matching identity context filters.
@@ -1180,6 +1934,18 @@ type ScoreSummary struct {
 	Turns []TurnSummary `json:"turns,omitempty"`
 }
 
+// AggregateScoreFloat64 returns AggregateScore as a float64; ok is false when it is unset.
+func (m ScoreSummary) AggregateScoreFloat64() (value float64, ok bool) {
+	return NumberAsFloat64(m.AggregateScore)
+}
+
+// ScoreValue represents the ScoreValue type.
+type ScoreValue struct {
+	Value float64 `json:"value"`
+	// `likert` (0-10) or `unit_float` (0-1)
+	ScoreType string `json:"score_type"`
+}
+
 // ScoringJobResponse A confidence scoring job record with metadata and scores only.
 type ScoringJobResponse struct {
 	// Unique identifier for this scoring job.
@@ -1194,6 +1960,11 @@ type ScoringJobResponse struct {
 	Score interface{} `json:"score,omitempty"`
 	// Human-readable explanation of the score.
 	Explanation *string `json:"explanation,omitempty"`
+}
+
+// ScoreFloat64 returns Score as a float64; ok is false when it is unset.
+func (m ScoringJobResponse) ScoreFloat64() (value float64, ok bool) {
+	return NumberAsFloat64(m.Score)
 }
 
 // SessionListResponse represents the SessionListResponse type.
@@ -1224,6 +1995,24 @@ type SessionMessagesResponse struct {
 	Messages []SessionMessageItem `json:"messages"`
 }
 
+// SessionOutput represents the SessionOutput type.
+type SessionOutput struct {
+	Ref OutputRef `json:"ref"`
+	// The answer; citations are marked `[n]`
+	Text string `json:"text"`
+	// In number order
+	Citations []Citation `json:"citations,omitempty"`
+}
+
+// SessionOutputsResponse represents the SessionOutputsResponse type.
+type SessionOutputsResponse struct {
+	SessionId string `json:"session_id"`
+	// Oldest first
+	Turns []SessionTurn `json:"turns"`
+	// Pass as `cursor` for the next page; null on the last page
+	NextCursor *string `json:"next_cursor,omitempty"`
+}
+
 // SessionSummary represents the SessionSummary type.
 type SessionSummary struct {
 	SessionId string `json:"session_id"`
@@ -1235,15 +2024,82 @@ type SessionSummary struct {
 	MessagesCount *int64 `json:"messages_count,omitempty"`
 	TokenUsage map[string]interface{} `json:"token_usage,omitempty"`
 	Result []map[string]interface{} `json:"result,omitempty"`
+	// The agent's permanent id (use it with the `/agents/{agent_id}` routes). Null for a session of an agent saved before permanent ids.
+	AgentId *string `json:"agent_id,omitempty"`
+	// The deployment the session ran on; null when it ran on none.
+	DeploymentId *string `json:"deployment_id,omitempty"`
+	// The Meibel user id of whoever started the session; null when not recorded.
+	Owner *string `json:"owner,omitempty"`
 }
 
-// Source A source/citation in the response.
+// SessionTurn represents the SessionTurn type.
+type SessionTurn struct {
+	// The message's position in the session, from 1
+	Turn int64 `json:"turn"`
+	// The id `run` and `run/stream` return for the message
+	SignalId *string `json:"signal_id,omitempty"`
+	// `running`, `completed`, `failed`, `input_required` or `unknown`
+	Status string `json:"status"`
+	Question string `json:"question"`
+	AskedAt *string `json:"asked_at,omitempty"`
+	AnsweredAt *string `json:"answered_at,omitempty"`
+	// Why the turn failed (`failed` only)
+	Error *string `json:"error,omitempty"`
+	Outputs []SessionOutput `json:"outputs,omitempty"`
+	Scores TurnScores `json:"scores"`
+}
+
+// Source A source/citation in the response.  Every field except ``title`` is optional so that completions produced by agent platform versions that do not emit the newer provenance fields (``datasource_id``, ``original_filename``, ``page_number``, ``section_headings``, ``tool_name``, and DEL-1848's ``chunk_id``, ``item_labels``, ``regions``, ``tables``) still validate.
 type Source struct {
 	Title string `json:"title"`
 	Url *string `json:"url,omitempty"`
 	Snippet *string `json:"snippet,omitempty"`
 	DataElementId *string `json:"data_element_id,omitempty"`
+	DatasourceId *string `json:"datasource_id,omitempty"`
+	OriginalFilename *string `json:"original_filename,omitempty"`
+	PageNumber *int64 `json:"page_number,omitempty"`
+	SectionHeadings []string `json:"section_headings,omitempty"`
 	RelevanceScore interface{} `json:"relevance_score,omitempty"`
+	ToolName *string `json:"tool_name,omitempty"`
+	ChunkId *string `json:"chunk_id,omitempty"`
+	ItemLabels []string `json:"item_labels,omitempty"`
+	Regions []SourceRegion `json:"regions,omitempty"`
+	Tables []string `json:"tables,omitempty"`
+}
+
+// RelevanceScoreFloat64 returns RelevanceScore as a float64; ok is false when it is unset.
+func (m Source) RelevanceScoreFloat64() (value float64, ok bool) {
+	return NumberAsFloat64(m.RelevanceScore)
+}
+
+// SourceRegion One box of a cited chunk on a page, in Docling coordinates (PDF points).  Page coordinates only; never carries document text.
+type SourceRegion struct {
+	Page int64 `json:"page"`
+	L interface{} `json:"l"`
+	T interface{} `json:"t"`
+	R interface{} `json:"r"`
+	B interface{} `json:"b"`
+	CoordOrigin *string `json:"coord_origin,omitempty"`
+}
+
+// LFloat64 returns L as a float64; ok is false when it is unset.
+func (m SourceRegion) LFloat64() (value float64, ok bool) {
+	return NumberAsFloat64(m.L)
+}
+
+// TFloat64 returns T as a float64; ok is false when it is unset.
+func (m SourceRegion) TFloat64() (value float64, ok bool) {
+	return NumberAsFloat64(m.T)
+}
+
+// RFloat64 returns R as a float64; ok is false when it is unset.
+func (m SourceRegion) RFloat64() (value float64, ok bool) {
+	return NumberAsFloat64(m.R)
+}
+
+// BFloat64 returns B as a float64; ok is false when it is unset.
+func (m SourceRegion) BFloat64() (value float64, ok bool) {
+	return NumberAsFloat64(m.B)
 }
 
 // SubmitDeepTransformFromDocument Reuse an already-parsed document instead of re-parsing an upload.
@@ -1328,9 +2184,9 @@ type TagColumnUpdateItem struct {
 	Description string `json:"description"`
 }
 
-// TagConstraints Constraints for TAG (SQL/database) queries within a datasource.  Controls which tables and rows the agent can access, and which columns are redacted from query output.  Filters use MongoDB-style constraint dicts. Plain values are automatically normalized to ``{"$eq": value}`` on construction.  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``
+// TagConstraints Constraints for TAG (SQL/database) queries within a datasource.  Controls which tables and rows the agent can access, and which columns are redacted from query output.  Filters use constraint dicts with $-prefixed operators. Plain values are automatically normalized to ``{"$eq": value}`` on construction.  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``
 type TagConstraints struct {
-	// Optional override for the tool's parameters schema
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
 	Filter map[string]interface{} `json:"filter,omitempty"`
 	// Per-table column names to redact from query output. Keyed by table name; values are lists of column names. Columns remain usable in WHERE/JOIN — only the final result values are stripped.
 	HiddenColumns map[string][]string `json:"hidden_columns,omitempty"`
@@ -1361,7 +2217,7 @@ type ToolActivity struct {
 	ToolId string `json:"tool_id"`
 	ToolName string `json:"tool_name"`
 	Arguments map[string]interface{} `json:"arguments"`
-	// Optional override for the tool's parameters schema
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
 	Result map[string]interface{} `json:"result,omitempty"`
 	Timestamp string `json:"timestamp"`
 }
@@ -1376,17 +2232,19 @@ type ToolActivityEntry struct {
 // ToolCallInfo ToolCallInfo
 type ToolCallInfo struct {
 	ToolName string `json:"tool_name"`
-	// Optional override for the tool's parameters schema
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
 	Arguments map[string]interface{} `json:"arguments"`
 	Sequence string `json:"sequence"`
 	Timestamp string `json:"timestamp"`
 }
 
-// ToolConfig Access controls for a single tool instance.  Tools can be entirely disabled, or have their parameters constrained to specific values or ranges. Keyed by tool instance name in ``ExecutionPolicy.tools``.  Variable constraints use the same MongoDB-style operators as datasource filters. Plain values are automatically normalized to ``{"$eq": value}`` on construction. All constraints are:   1. Annotated in the tool's parameter schema (visible to the LLM)   2. Validated at execution time (enforced by the platform)  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``
+// ToolConfig Access controls for a single tool instance.  Tools can be entirely disabled, gated behind human approval, or have their parameters constrained to specific values or ranges. Authored as ``McpServerConfig.global`` (applied to every tool the server exposes) or under ``McpServerConfig.tools`` keyed by the server's own tool name. After resolution the same shape sits in ``ExecutionPolicy.resolved_tools`` keyed by tool instance name, which is what enforcement reads.  Variable constraints use the same $-prefixed operators as datasource filters. Plain values are automatically normalized to ``{"$eq": value}`` on construction. All constraints are:   1. Annotated in the tool's parameter schema (visible to the LLM)   2. Validated at execution time (enforced by the platform)  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - String: ``$contains``, ``$not_contains``, ``$starts_with``,     ``$ends_with``, ``$matches_regex``, ``$min_length``, ``$max_length``   - Presence: ``$exists``   - Logical: ``$and``, ``$or``, ``$not``
 type ToolConfig struct {
 	// When true, the tool is removed from the agent's toolkit for this session. The agent will not be able to invoke it.
 	Disabled *bool `json:"disabled,omitempty"`
-	// Optional override for the tool's parameters schema
+	// When true, the tool cannot execute until a human approves the call. Sticky, like 'disabled': a policy can demand approval for a tool the agent spec did not gate, but can never waive approval the spec or another policy already requires. Leaving it unset keeps whatever the tool instance already specifies.
+	RequireApproval *bool `json:"require_approval,omitempty"`
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
 	Variables map[string]interface{} `json:"variables,omitempty"`
 }
 
@@ -1416,6 +2274,25 @@ type TriggerIngestResponse struct {
 	DatasourceId string `json:"datasource_id"`
 }
 
+// TurnScoreJob represents the TurnScoreJob type.
+type TurnScoreJob struct {
+	JobId *string `json:"job_id,omitempty"`
+	Module *string `json:"module,omitempty"`
+	// `submitted`, `in_progress`, `completed`, `failed` or `not_run`
+	Status *string `json:"status,omitempty"`
+	Score *ScoreValue `json:"score,omitempty"`
+	Explanation *string `json:"explanation,omitempty"`
+}
+
+// TurnScores The turn's confidence-scoring jobs. They score every model step of the turn, not only the answer.
+type TurnScores struct {
+	// `not_configured` (the agent has no confidence scoring), `pending` (scores are still coming), `complete` (every job has ended; each keeps its own status) or `unavailable` (the scoring service did not answer; retry).
+	State string `json:"state"`
+	// What the jobs score: `turn`
+	Covers *string `json:"covers,omitempty"`
+	Jobs []TurnScoreJob `json:"jobs,omitempty"`
+}
+
 // TurnSummary Per-turn score aggregation.
 type TurnSummary struct {
 	// Agent turn number, or null for jobs without a turn assignment.
@@ -1432,6 +2309,11 @@ type TurnSummary struct {
 	JobIds []string `json:"job_ids,omitempty"`
 }
 
+// AggregateScoreFloat64 returns AggregateScore as a float64; ok is false when it is unset.
+func (m TurnSummary) AggregateScoreFloat64() (value float64, ok bool) {
+	return NumberAsFloat64(m.AggregateScore)
+}
+
 // UpdateAgentArtifactRequest Request model for updating an agent artifact. Name is intentionally excluded as it serves as the stable identifier for a version chain and cannot be changed.
 type UpdateAgentArtifactRequest struct {
 	// Human-readable name of the artifact
@@ -1442,7 +2324,7 @@ type UpdateAgentArtifactRequest struct {
 	Description *string `json:"description,omitempty"`
 	// Whether agent must produce this artifact
 	Required *bool `json:"required,omitempty"`
-	// Optional override for the tool's parameters schema
+	// max_iterations_per_user_message and/or message_wait_timeout_seconds
 	SchemaDef map[string]interface{} `json:"schema_def,omitempty"`
 	// Maximum artifact size in bytes
 	MaxSizeBytes *int64 `json:"max_size_bytes,omitempty"`
@@ -1462,6 +2344,8 @@ type UpdateAgentDefinitionRequest struct {
 	Description *string `json:"description,omitempty"`
 	// LLM model to use
 	LlmModel *string `json:"llm_model,omitempty"`
+	// LLM provider name (e.g. Anthropic, OpenAI)
+	LlmModelProvider *string `json:"llm_model_provider,omitempty"`
 	// List of fallback models
 	FallbackModels []string `json:"fallback_models,omitempty"`
 	// Datasource IDs the agent has access to
@@ -1486,6 +2370,11 @@ type UpdateAgentDefinitionRequest struct {
 	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
 }
 
+// TemperatureFloat64 returns Temperature as a float64; ok is false when it is unset.
+func (m UpdateAgentDefinitionRequest) TemperatureFloat64() (value float64, ok bool) {
+	return NumberAsFloat64(m.Temperature)
+}
+
 // UpdateAgentDefinitionResponse Response model for updating an agent definition.
 type UpdateAgentDefinitionResponse struct {
 	// New agent definition ID
@@ -1494,6 +2383,19 @@ type UpdateAgentDefinitionResponse struct {
 	CatalogUrn string `json:"catalog_urn"`
 	// New version number
 	Version string `json:"version"`
+}
+
+// UpdateAgentDeploymentRequest Only the fields sent change.
+type UpdateAgentDeploymentRequest struct {
+	Name *string `json:"name,omitempty"`
+	// Repoint the deployment to this version.
+	VersionId *string `json:"version_id,omitempty"`
+	Description *string `json:"description,omitempty"`
+	SessionDefaults map[string]interface{} `json:"session_defaults,omitempty"`
+	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
+	ExecutionPolicy map[string]interface{} `json:"execution_policy,omitempty"`
+	Enabled *bool `json:"enabled,omitempty"`
+	ChangeNote *string `json:"change_note,omitempty"`
 }
 
 // UpdateArtifactSchemaResponse represents the UpdateArtifactSchemaResponse type.
@@ -1513,12 +2415,33 @@ type UpdateBatchDefinitionRequest struct {
 	UserMessage *string `json:"user_message,omitempty"`
 	Concurrency *int64 `json:"concurrency,omitempty"`
 	RetryLimit *int64 `json:"retry_limit,omitempty"`
-	RecurrenceCron *string `json:"recurrence_cron,omitempty"`
 	Description *string `json:"description,omitempty"`
 	// Inline execution policy constraints (datasources, tools)
 	ExecutionPolicy *ExecutionPolicy `json:"execution_policy,omitempty"`
 	// IDs of stored ExecutionPolicies to compose
 	ExecutionPolicyIds []string `json:"execution_policy_ids,omitempty"`
+	// If set, changes the batch mode between 'extract' and 'transform'. A definition can't be switched into or out of 'unified'.
+	Mode *string `json:"mode,omitempty"`
+	// 'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = worker default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422. Cannot be reset to null via update.
+	ItemTimeoutSeconds *int64 `json:"item_timeout_seconds,omitempty"`
+	// Unified mode only. Time limit for one attempt of one unit: the whole file for a single-file item, one sheet for a workbook. The same limit applies to items and sheets, and each retry is a new attempt with its own limit. Default 86,400 s (1 day). Replaces item_timeout_seconds on unified definitions. In seconds (60-604800); null = the default. Omitted = keep the current value; cannot be reset to null via update.
+	AttemptTimeoutSeconds *int64 `json:"attempt_timeout_seconds,omitempty"`
+	// Unified mode only: URN of a new target artifact; writes a new version of both agents. The artifact describes ONE record. Each output file (one per input file) is a list of records: 0, 1 or N, always a list. If the artifact's top level is already an array, its `items` is used as the record and the create/update response carries a warning.
+	ArtifactUrn *string `json:"artifact_urn,omitempty"`
+	// Unified mode only: new guidance; writes a new version of both agents. An empty string removes the guidance.
+	GuidancePrompt *string `json:"guidance_prompt,omitempty"`
+	// Unified mode only. Trigger: an item (input file) yields no usable records (the run was clean but produced zero records, or every field of every record is empty). When true (default): the item fails, with a fatal 'no_records_extracted' issue, or 'empty_input' when every sheet of the file is blank. When false: the item succeeds with an 'empty_output' / 'empty_input' warning. Omitted = keep the current value.
+	FailItemOnNoRecords *bool `json:"fail_item_on_no_records,omitempty"`
+	// Unified mode only. Trigger: a non-blank sheet of a structured file yields no usable records. When true: the item fails with a fatal 'no_records_extracted' issue naming the sheet. When false (default): the item carries a per-sheet warning instead. Blank sheets never fail an item on their own. Omitted = keep the current value.
+	FailItemOnSubItemNoRecords *bool `json:"fail_item_on_sub_item_no_records,omitempty"`
+	// Unified mode only. Trigger: a sheet of a workbook fails (any 'process_failed' cause). When true (default, the behaviour before this setting existed): the item fails and the other sheets' outputs are removed. When false: the other sheets' outputs are kept and the item succeeds; the failed sheet is reported as a sheet-level error (code 'sub_item_failed', severity 'error', with the sheet name and its error message). If every sheet fails, the item fails either way. Omitted = keep the current value.
+	FailItemOnSubItemError *bool `json:"fail_item_on_sub_item_error,omitempty"`
+	// Unified mode only, and only for structured inputs (CSV, TSV, JSON, JSONL, XLSX, XLS, Parquet: the files that go to the transform agent). Trigger: a source row that the extraction treats as a record has no value in the source for one of the artifact's required fields. When true (default, the behaviour before this setting existed): the sheet or file holding that row fails (a failed sheet is then handled by fail_item_on_sub_item_error). When false: such rows are left out of the output and listed for review (an audit file next to the output and a 'source_missing_required_values' warning). A required value that is present in the source but missing from the output is always an error, whatever this setting. On unstructured inputs (PDFs and other files that go to the extract agent) a missing required value is always a failure; this setting does not apply to them. Omitted = keep the current value.
+	FailOnSourceMissingRequiredValues *bool `json:"fail_on_source_missing_required_values,omitempty"`
+	// Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Omitted = keep the current value.
+	SkipHiddenSubItems *bool `json:"skip_hidden_sub_items,omitempty"`
+	// Deprecated: removed from the API; ignored and not sent. Scheduled batch definitions were removed.
+	RecurrenceCron *string `json:"-"`
 }
 
 // UpdateBatchDefinitionResponse New version metadata returned after a successful update fork.
@@ -1526,27 +2449,12 @@ type UpdateBatchDefinitionResponse struct {
 	Id string `json:"id"`
 	CatalogUrn string `json:"catalog_urn"`
 	Version string `json:"version"`
-}
-
-// UpdateBatchExecutionRequest Runtime-only patch fields. Identity, definition link, and overrides are immutable.
-type UpdateBatchExecutionRequest struct {
-	// Execution status
-	Status *string `json:"status,omitempty"`
-	// Execution end time
-	EndTime *time.Time `json:"end_time,omitempty"`
-	// Total items in batch
-	TotalItems *int64 `json:"total_items,omitempty"`
-	// Number of succeeded items
-	Succeeded *int64 `json:"succeeded,omitempty"`
-	// Number of failed items
-	Failed *int64 `json:"failed,omitempty"`
-	// Output datasource ID
-	OutputDatasourceId *string `json:"output_datasource_id,omitempty"`
-	// Per-item results
-	Items []map[string]interface{} `json:"items,omitempty"`
-	// Overall error message
-	Error *string `json:"error,omitempty"`
-	AdditionalProperties map[string]interface{} `json:"additional_properties,omitempty"`
+	// Unified mode: id of the extract agent version the new definition pins (a new version only when artifact_urn or guidance_prompt changed); null for other modes.
+	ExtractAgentId *string `json:"extract_agent_id,omitempty"`
+	// Unified mode: id of the transform agent version the new definition pins (a new version only when artifact_urn or guidance_prompt changed); null for other modes.
+	TransformAgentId *string `json:"transform_agent_id,omitempty"`
+	// Non-blocking warnings about the new definition. Any mode: concurrency is above the organization's batch concurrency limit (the batch will run at most that many items at once). Unified mode also: the output datasource is the input datasource, or the target artifact is already a list.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // UpdateExecutionPolicyRequest UpdateExecutionPolicyRequest
@@ -1569,6 +2477,74 @@ type UpdateTagColumnsRequest struct {
 type UpdateTagTablesRequest struct {
 	// One entry per table to update
 	Tables []TagTableUpdateItem `json:"tables"`
+}
+
+// UploadFileResult What happened to one file of an upload.
+type UploadFileResult struct {
+	// Name of the file as it was uploaded
+	Filename string `json:"filename"`
+	// `pending`, `processing`, `completed` or `failed`. An open set
+	Status string `json:"status"`
+	// Why the file was not stored, when it failed
+	Error *string `json:"error,omitempty"`
+	// Size of the file in bytes
+	Size *int64 `json:"size,omitempty"`
+	// ISO 8601 timestamp when the file finished
+	CompletedAt *string `json:"completed_at,omitempty"`
+}
+
+// UploadHistoryResponse A datasource's past uploads, newest first.
+type UploadHistoryResponse struct {
+	// ID of the datasource
+	DatasourceId string `json:"datasource_id"`
+	// Past uploads, newest first, up to `limit`
+	Items []UploadSummary `json:"items"`
+}
+
+// UploadStatusResponse An upload and the result of each of its files.
+type UploadStatusResponse struct {
+	// Identifier of the upload
+	UploadId string `json:"upload_id"`
+	// ID of the datasource the files were uploaded to
+	DatasourceId string `json:"datasource_id"`
+	// `pending`, `processing`, `completed`, `failed` or `cancelled`. An open set
+	Status string `json:"status"`
+	// True once the upload has finished, whatever its outcome
+	IsComplete *bool `json:"is_complete,omitempty"`
+	// ISO 8601 timestamp when the upload started
+	CreatedAt *string `json:"created_at,omitempty"`
+	// ISO 8601 timestamp when the upload finished
+	CompletedAt *string `json:"completed_at,omitempty"`
+	// Files in the upload
+	TotalFiles *int64 `json:"total_files,omitempty"`
+	// Files of the upload that have been stored
+	FilesComplete *int64 `json:"files_complete,omitempty"`
+	// Why the upload as a whole failed, when it did
+	Error *string `json:"error,omitempty"`
+	// Each file of the upload and its result
+	Files []UploadFileResult `json:"files,omitempty"`
+	// The files that were not stored, with the reason
+	FailedFiles []FailedFile `json:"failed_files,omitempty"`
+}
+
+// UploadSummary One past upload to a datasource.
+type UploadSummary struct {
+	// Identifier of the upload — read its per-file results at GET /datasources/{id}/uploads/{upload_id}
+	UploadId string `json:"upload_id"`
+	// `pending`, `processing`, `completed`, `failed` or `cancelled`. An open set
+	Status string `json:"status"`
+	// ISO 8601 timestamp when the upload started
+	CreatedAt *string `json:"created_at,omitempty"`
+	// ISO 8601 timestamp when the upload finished
+	CompletedAt *string `json:"completed_at,omitempty"`
+	// Files in the upload
+	TotalFiles *int64 `json:"total_files,omitempty"`
+	// Files of the upload that were processed
+	ProcessedFiles *int64 `json:"processed_files,omitempty"`
+	// Total size of the upload in bytes
+	TotalBytes *int64 `json:"total_bytes,omitempty"`
+	// Why the upload as a whole failed, when it did
+	Error *string `json:"error,omitempty"`
 }
 
 // WebCrawlConnector Connect to a website for crawling.
@@ -1986,6 +2962,14 @@ type DeleteDatasourceResponse struct {
 	Id string `json:"id"`
 }
 
+// ParsePriority represents the possible values for ParsePriority.
+type ParsePriority string
+
+const (
+	ParsePriorityStandard ParsePriority = "standard"
+	ParsePriorityLow ParsePriority = "low"
+)
+
 // UpdateDatasourceRequest Body for updating a datasource. Omit a field to leave it unchanged.
 type UpdateDatasourceRequest struct {
 	// Updated datasource name
@@ -1998,6 +2982,8 @@ type UpdateDatasourceRequest struct {
 	MetadataConfig *MetadataConfigRequest `json:"metadata_config,omitempty"`
 	// Table and column descriptions to update (structured datasources only)
 	Tables []TableDescriptionUpdate `json:"tables,omitempty"`
+	// Parse priority for this datasource's ingests — 'low' or 'standard'
+	ParsePriority *ParsePriority `json:"parse_priority,omitempty"`
 }
 
 // WebDomain An allowed domain for a web-crawl datasource, with include/exclude URL patterns.
@@ -2028,6 +3014,29 @@ type MetadataModelCatalogEntry struct {
 	Scope string `json:"scope"`
 	// Field definitions this model extracts
 	Fields []MetadataField `json:"fields"`
+}
+
+// UpdateBatchExecutionRequest Runtime-only patch fields. Removed from the API with updateExecutionById.
+//
+// Deprecated: removed from the API; kept for code written against earlier versions.
+type UpdateBatchExecutionRequest struct {
+	// Execution status
+	Status *string `json:"status,omitempty"`
+	// Execution end time
+	EndTime *time.Time `json:"end_time,omitempty"`
+	// Total items in batch
+	TotalItems *int64 `json:"total_items,omitempty"`
+	// Number of succeeded items
+	Succeeded *int64 `json:"succeeded,omitempty"`
+	// Number of failed items
+	Failed *int64 `json:"failed,omitempty"`
+	// Output datasource ID
+	OutputDatasourceId *string `json:"output_datasource_id,omitempty"`
+	// Per-item results
+	Items []map[string]interface{} `json:"items,omitempty"`
+	// Overall error message
+	Error *string `json:"error,omitempty"`
+	AdditionalProperties map[string]interface{} `json:"additional_properties,omitempty"`
 }
 
 // BodyUploadContent represents the Body_uploadContent type.

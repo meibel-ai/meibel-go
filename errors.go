@@ -1,8 +1,14 @@
 package v2
 
 import (
+	"errors"
 	"fmt"
 )
+
+// ErrEndpointRemoved is returned (wrapped) by methods kept for code written
+// against earlier SDK versions whose endpoint the API no longer has. No request
+// is sent.
+var ErrEndpointRemoved = errors.New("endpoint removed from the API")
 
 // APIError is the base error type for all API errors.
 type APIError struct {

@@ -28,16 +28,16 @@ func (s *ArtifactSchemasService) List(ctx context.Context, opts *ArtifactSchemas
 	path := "/artifact-schemas"
 	query := url.Values{}
 	if opts != nil && opts.Offset != nil {
-		query.Set("offset", fmt.Sprintf("%v", *opts.Offset))
+		query.Set("offset", FormValue(*opts.Offset))
 	}
 	if opts != nil && opts.Limit != nil {
-		query.Set("limit", fmt.Sprintf("%v", *opts.Limit))
+		query.Set("limit", FormValue(*opts.Limit))
 	}
 	if opts != nil && opts.SortBy != nil {
-		query.Set("sort_by", fmt.Sprintf("%v", *opts.SortBy))
+		query.Set("sort_by", FormValue(*opts.SortBy))
 	}
 	if opts != nil && opts.SortOrder != nil {
-		query.Set("sort_order", fmt.Sprintf("%v", *opts.SortOrder))
+		query.Set("sort_order", FormValue(*opts.SortOrder))
 	}
 
 	return NewPageIterator(func(ctx context.Context, cursor string) (*Page[ArtifactSchemaSummary], error) {

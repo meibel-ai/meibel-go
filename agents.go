@@ -9,7 +9,9 @@ import (
 // AgentsService handles Agents operations.
 type AgentsService struct {
 	client *MeibelClient
+	Deployments *DeploymentsService
 	Sessions *AgentsSessionsService
+	Versions *VersionsService
 }
 
 // AgentsListOptions contains optional parameters for List.
@@ -28,6 +30,8 @@ type AgentsListOptions struct {
 	DatasourceId *string
 	// Return only agents whose latest version produces this artifact (catalog URN)
 	ArtifactSchemaId *string
+	// Return only agents whose latest version carries this tag (e.g. 'batch-agent', 'batch-definition:<id>')
+	Tag *string
 }
 
 // AgentsPublishOptions contains optional parameters for Publish.
@@ -51,25 +55,28 @@ func (s *AgentsService) List(ctx context.Context, opts *AgentsListOptions) *Page
 	path := "/agents"
 	query := url.Values{}
 	if opts != nil && opts.Offset != nil {
-		query.Set("offset", fmt.Sprintf("%v", *opts.Offset))
+		query.Set("offset", FormValue(*opts.Offset))
 	}
 	if opts != nil && opts.Limit != nil {
-		query.Set("limit", fmt.Sprintf("%v", *opts.Limit))
+		query.Set("limit", FormValue(*opts.Limit))
 	}
 	if opts != nil && opts.SortBy != nil {
-		query.Set("sort_by", fmt.Sprintf("%v", *opts.SortBy))
+		query.Set("sort_by", FormValue(*opts.SortBy))
 	}
 	if opts != nil && opts.SortOrder != nil {
-		query.Set("sort_order", fmt.Sprintf("%v", *opts.SortOrder))
+		query.Set("sort_order", FormValue(*opts.SortOrder))
 	}
 	if opts != nil && opts.PublishedOnly != nil {
-		query.Set("published_only", fmt.Sprintf("%v", *opts.PublishedOnly))
+		query.Set("published_only", FormValue(*opts.PublishedOnly))
 	}
 	if opts != nil && opts.DatasourceId != nil {
-		query.Set("datasource_id", fmt.Sprintf("%v", *opts.DatasourceId))
+		query.Set("datasource_id", FormValue(*opts.DatasourceId))
 	}
 	if opts != nil && opts.ArtifactSchemaId != nil {
-		query.Set("artifact_schema_id", fmt.Sprintf("%v", *opts.ArtifactSchemaId))
+		query.Set("artifact_schema_id", FormValue(*opts.ArtifactSchemaId))
+	}
+	if opts != nil && opts.Tag != nil {
+		query.Set("tag", FormValue(*opts.Tag))
 	}
 
 	return NewPageIterator(func(ctx context.Context, cursor string) (*Page[AgentSummary], error) {
@@ -116,6 +123,10 @@ func (s *AgentsService) Create(ctx context.Context, body CreateAgentDefinitionRe
 }
 
 // Get Get Agent
+//
+// Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name) and its permanent `agent_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
+// 
+// With a version id (deprecated): that version, as before; its last execution is that version's.
 func (s *AgentsService) Get(ctx context.Context, agentId string) (*AgentDetailResponse, error) {
 	path := "/agents/" + fmt.Sprintf("%v", agentId)
 
@@ -132,6 +143,10 @@ func (s *AgentsService) Get(ctx context.Context, agentId string) (*AgentDetailRe
 }
 
 // Update Update Agent
+//
+// Save a new version of the agent from its current version. The new version becomes the agent's current version and Latest; no deployment moves. To build on an older version, restore it first (`POST /agents/{agent_id}/versions/{version}/restore`). Returns the new version's `id`, `catalog_urn` and `version` (its two-word name).
+// 
+// With a version id (deprecated): saves a new version from that version, as before.
 func (s *AgentsService) Update(ctx context.Context, agentId string, body UpdateAgentDefinitionRequest) (*UpdateAgentDefinitionResponse, error) {
 	path := "/agents/" + fmt.Sprintf("%v", agentId)
 
@@ -149,6 +164,10 @@ func (s *AgentsService) Update(ctx context.Context, agentId string, body UpdateA
 }
 
 // Delete Delete Agent
+//
+// Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any of its deployments is enabled: disable them first.
+// 
+// With a version id (deprecated): deletes that one version, as before.
 func (s *AgentsService) Delete(ctx context.Context, agentId string) error {
 	path := "/agents/" + fmt.Sprintf("%v", agentId)
 
@@ -164,11 +183,19 @@ func (s *AgentsService) Delete(ctx context.Context, agentId string) error {
 }
 
 // Publish Publish Agent
+//
+// **Deprecated.** Use `POST /agents/{agent_id}/deployments` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
+// 
+// Create a deployment (`POST /agents/{agent_id}/deployments`) or repoint one (`PATCH /agents/{agent_id}/deployments/{name}`), and start sessions on it by name.
+// 
+// Publish a version (by version id).
+//
+// Deprecated: Publish is deprecated. Use Agents.Deployments.Create instead.
 func (s *AgentsService) Publish(ctx context.Context, agentId string, body PublishAgentDefinitionRequest, opts *AgentsPublishOptions) (*PublishAgentDefinitionResponse, error) {
 	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/publish"
 	query := url.Values{}
 	if opts != nil && opts.OverrideDraft != nil {
-		query.Set("override_draft", fmt.Sprintf("%v", *opts.OverrideDraft))
+		query.Set("override_draft", FormValue(*opts.OverrideDraft))
 	}
 
 	var result PublishAgentDefinitionResponse
@@ -186,17 +213,21 @@ func (s *AgentsService) Publish(ctx context.Context, agentId string, body Publis
 }
 
 // ListVersions List Agent Versions
+//
+// The agent's versions, newest first, each with whether it is published. For version numbers, the change history and restore, see `/agents/{agent_id}/versions/history` and `/agents/{agent_id}/versions/{version}`.
+// 
+// With a version id (deprecated): the versions of the agent that version belongs to, as before.
 func (s *AgentsService) ListVersions(ctx context.Context, agentId string, opts *AgentsListVersionsOptions) *PageIterator[AgentVersionSummary] {
 	path := "/agents/" + fmt.Sprintf("%v", agentId) + "/versions"
 	query := url.Values{}
 	if opts != nil && opts.Published != nil {
-		query.Set("published", fmt.Sprintf("%v", *opts.Published))
+		query.Set("published", FormValue(*opts.Published))
 	}
 	if opts != nil && opts.Offset != nil {
-		query.Set("offset", fmt.Sprintf("%v", *opts.Offset))
+		query.Set("offset", FormValue(*opts.Offset))
 	}
 	if opts != nil && opts.Limit != nil {
-		query.Set("limit", fmt.Sprintf("%v", *opts.Limit))
+		query.Set("limit", FormValue(*opts.Limit))
 	}
 
 	return NewPageIterator(func(ctx context.Context, cursor string) (*Page[AgentVersionSummary], error) {
