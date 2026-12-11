@@ -2,10 +2,7 @@
 
 ## 2.1.1
 
-Documentation-only: removes internal references from doc comments. No API or behaviour changes.
-
-- Doc comments no longer mention internal ticket numbers, internal service names or internal infrastructure.
-- `AgentExecutionDetailsResponse` gains the optional `Source *string` field (where the session started: `new_session`, `builder_test`, `try`, `share` or `api`), which the API already returns. Existing code is unaffected.
+Removes internal references (ticket numbers, internal service names) from doc comments. Also: `AgentExecutionDetailsResponse` gains an optional `Source *string` field (where the session started: `new_session`, `builder_test`, `try`, `share` or `api`). The API already returns it.
 
 ## 2.1.0
 
