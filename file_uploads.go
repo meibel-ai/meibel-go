@@ -14,11 +14,11 @@ type FileUploadsService struct {
 
 // FileUploadsListContentOptions contains optional parameters for ListContent.
 type FileUploadsListContentOptions struct {
-	// Filter content by path prefix
+	// Folder to list, such as `reports/2026`. Omit for the top level
 	Prefix *string
-	// Token for pagination
+	// The previous page's `continuation_token`, to get the next page
 	ContinuationToken *string
-	// Maximum items to return
+	// Maximum entries (folders and files) per page
 	Limit *int64
 }
 
@@ -37,6 +37,8 @@ type FileUploadsListUploadsOptions struct {
 }
 
 // ListContent List Content
+//
+// Lists the files uploaded to this datasource, one folder level at a time: folders first, then files, each by name. Page through a large folder with `limit` and `continuation_token`. This lists only what was uploaded to Meibel. A datasource that syncs from an integration or bucket returns nothing here even though it has files; list those with `GET /datasources/{datasource_id}/data-elements`.
 func (s *FileUploadsService) ListContent(ctx context.Context, datasourceId string, opts *FileUploadsListContentOptions) *PageIterator[ContentItem] {
 	path := "/datasources/" + fmt.Sprintf("%v", datasourceId) + "/content"
 	query := url.Values{}
@@ -77,6 +79,8 @@ func (s *FileUploadsService) ListContent(ctx context.Context, datasourceId strin
 }
 
 // UploadContent Upload Content (async)
+//
+// Uploads files to a file-upload datasource and returns right away; follow `sse_url` for progress. Only file-upload datasources accept uploads. A datasource that syncs from an integration or crawls a website returns 409, and nothing is written.
 func (s *FileUploadsService) UploadContent(ctx context.Context, datasourceId string, files io.Reader, filesName string) (*UploadContentResponse, error) {
 	path := "/datasources/" + fmt.Sprintf("%v", datasourceId) + "/content"
 
@@ -98,6 +102,8 @@ func (s *FileUploadsService) UploadContent(ctx context.Context, datasourceId str
 }
 
 // UploadAndListContent Upload Content (sync)
+//
+// Uploads files to a file-upload datasource and waits until they are stored. Only file-upload datasources accept uploads. A datasource that syncs from an integration or crawls a website returns 409, and nothing is written.
 func (s *FileUploadsService) UploadAndListContent(ctx context.Context, datasourceId string, files io.Reader, filesName string, opts *FileUploadsUploadAndListContentOptions) (*FileUploadSyncResponse, error) {
 	path := "/datasources/" + fmt.Sprintf("%v", datasourceId) + "/content/process"
 	query := url.Values{}
