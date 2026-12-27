@@ -41,7 +41,7 @@ func NewHTTPClient(config HTTPClientConfig) *HTTPClient {
 	headers := make(map[string]string)
 	headers["Content-Type"] = "application/json"
 	headers["Accept"] = "application/json"
-	headers["User-Agent"] = "meibel-go/2.1.1"
+	headers["User-Agent"] = "meibel-go/2.2.0"
 	for k, v := range config.Headers {
 		headers[k] = v
 	}
@@ -453,11 +453,9 @@ func (c *HTTPClient) checkResponse(resp *http.Response) error {
 		errBody = map[string]interface{}{"message": string(body)}
 	}
 
-	message := "request failed"
-	if msg, ok := errBody["message"].(string); ok {
-		message = msg
-	} else if msg, ok := errBody["error"].(string); ok {
-		message = msg
+	message := errorMessage(errBody)
+	if message == "" {
+		message = fmt.Sprintf("request failed with status %d", resp.StatusCode)
 	}
 
 	var code string
@@ -488,5 +486,46 @@ func (c *HTTPClient) checkResponse(resp *http.Response) error {
 			return &ServerError{APIError: APIError{Status: resp.StatusCode, Message: message, Code: code, Body: errBody}}
 		}
 		return &APIError{Status: resp.StatusCode, Message: message, Code: code, Body: errBody}
+	}
+}
+
+// errorMessage reads the message from an error body: "message", "error", or FastAPI's "detail",
+// which is a string or a list of validation errors.
+func errorMessage(body map[string]interface{}) string {
+	if msg, ok := body["message"].(string); ok {
+		return msg
+	}
+	if msg, ok := body["error"].(string); ok {
+		return msg
+	}
+	switch detail := body["detail"].(type) {
+	case string:
+		return detail
+	case []interface{}:
+		parts := make([]string, 0, len(detail))
+		for _, item := range detail {
+			m, ok := item.(map[string]interface{})
+			if !ok {
+				parts = append(parts, fmt.Sprint(item))
+				continue
+			}
+			msg, _ := m["msg"].(string)
+			var loc []string
+			if l, ok := m["loc"].([]interface{}); ok {
+				for _, x := range l {
+					loc = append(loc, fmt.Sprint(x))
+				}
+			}
+			if len(loc) > 0 {
+				parts = append(parts, strings.Join(loc, ".")+": "+msg)
+			} else {
+				parts = append(parts, msg)
+			}
+		}
+		return strings.Join(parts, "; ")
+	case nil:
+		return ""
+	default:
+		return fmt.Sprint(detail)
 	}
 }

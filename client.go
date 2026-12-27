@@ -6,7 +6,7 @@ import (
 )
 
 // Version is the SDK version string.
-const Version = "2.1.1"
+const Version = "2.2.0"
 
 // MeibelClient is the main client for the meibel-ai-api API.
 type MeibelClient struct {
@@ -20,6 +20,7 @@ type MeibelClient struct {
 	Documents *DocumentsService
 	ExecutionPolicies *ExecutionPoliciesService
 	Integrations *IntegrationsService
+	Me *MeService
 	MetadataModelCatalog *MetadataModelCatalogService
 	Sessions *SessionsService
 }
@@ -110,6 +111,7 @@ func NewClient(opts ...ClientOption) *MeibelClient {
 	c.Documents = &DocumentsService{client: c}
 	c.ExecutionPolicies = &ExecutionPoliciesService{client: c}
 	c.Integrations = &IntegrationsService{client: c}
+	c.Me = &MeService{client: c}
 	c.MetadataModelCatalog = &MetadataModelCatalogService{client: c}
 	c.Sessions = &SessionsService{client: c}
 	c.Agents.Deployments = &DeploymentsService{client: c}

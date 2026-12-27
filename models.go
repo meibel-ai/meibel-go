@@ -432,6 +432,8 @@ type BatchDefinitionResponse struct {
 	FailOnSourceMissingRequiredValues *bool `json:"fail_on_source_missing_required_values,omitempty"`
 	// Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Every definition has a value (default true); other modes ignore it.
 	SkipHiddenSubItems *bool `json:"skip_hidden_sub_items,omitempty"`
+	// Unified mode only. Confidence scoring modules run on this definition's items, by module name, like an agent's `confidence_configs`. A unified definition can run 'artifact_extraction_quality' (scores the records extracted from unstructured files) and 'field_extraction_quality' (scores the output of structured files); each module scores only the files it applies to. `[]` = no confidence scoring. The list of confidence scoring modules says which ones an environment has and, in `unified_batch_route`, which files each one scores in a unified batch. The modules this definition runs; null for other modes (their agent's own `confidence_configs` decides).
+	ConfidenceConfigs []string `json:"confidence_configs,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	CreatedBy string `json:"created_by"`
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
@@ -505,6 +507,8 @@ type BatchExecutionResponse struct {
 	TransformAgentUrn *string `json:"transform_agent_urn,omitempty"`
 	// max_iterations_per_user_message and/or message_wait_timeout_seconds
 	TransformAgentSpecJson map[string]interface{} `json:"transform_agent_spec_json,omitempty"`
+	// Unified mode: the confidence scoring modules this run's items were scored with (its definition version's `confidence_configs`). A module not listed was not run, so its missing scores are expected. Null for other modes, whose agent's own `confidence_configs` (in `agent_spec_json`) decides.
+	ConfidenceConfigs []string `json:"confidence_configs,omitempty"`
 	InputDatasourceId *string `json:"input_datasource_id,omitempty"`
 	OutputDatasourceId *string `json:"output_datasource_id,omitempty"`
 	// max_iterations_per_user_message and/or message_wait_timeout_seconds
@@ -732,7 +736,7 @@ type CitationRegion struct {
 	CoordOrigin *string `json:"coord_origin,omitempty"`
 }
 
-// CloudStorageConnector Connect to a cloud storage bucket.
+// CloudStorageConnector Retired: a direct bucket connection. Use an integration instead.
 type CloudStorageConnector struct {
 	// Cloud storage provider
 	Provider string `json:"provider"`
@@ -768,6 +772,16 @@ const (
 	CloudStorageConnectorSummaryProviderGcs CloudStorageConnectorSummaryProvider = "gcs"
 )
 
+// ConfidenceScoringModule A confidence scoring module available in this environment.
+type ConfidenceScoringModule struct {
+	// Module name, as used in an agent's or a unified batch definition's `confidence_configs`.
+	Name string `json:"name"`
+	// What the module scores.
+	Description *string `json:"description,omitempty"`
+	// Whether a unified batch definition can enable this module, and which files it then scores: 'extract' = unstructured files (documents), 'transform' = structured files (spreadsheets, CSV, JSON, Parquet). Null = the module is for agents only.
+	UnifiedBatchRoute *string `json:"unified_batch_route,omitempty"`
+}
+
 // ConfigResponse A named, reusable settings bundle under an integration.
 type ConfigResponse struct {
 	// Config id — pass as `config_id` when creating a datasource
@@ -795,11 +809,12 @@ type ConfigResponse struct {
 // 
 // 'integration' is the one type for every integration-backed source (databases, SaaS apps, web crawls and so on).
 // Which connector it uses comes from the integration itself, so the set of sources is not fixed here.
-// 'cloud_storage' is the older direct bucket connection and takes no credentials.
+// 'file_upload' is a datasource whose files are uploaded to Meibel.
+// 'cloud_storage' is retired and returns 422: connect a bucket through an integration set up in the dashboard.
 type ConnectorConfig struct {
-	// Connector type — 'integration' → set `integration` (the integration decides the source); 'cloud_storage' → set `cloud_storage`
+	// Connector type — 'integration' → set `integration` (the integration decides the source); 'cloud_storage' → retired, returns 422 (use an integration); 'file_upload' → no other fields, files are uploaded to the datasource. On update, this switches the datasource to that type while it has no data elements
 	Type string `json:"type"`
-	// Direct bucket connection without credentials — prefer an integration for private buckets
+	// Retired. Sending it returns 422: connect a bucket through an integration instead
 	CloudStorage *CloudStorageConnector `json:"cloud_storage,omitempty"`
 	Integration *IntegrationConnector `json:"integration,omitempty"`
 }
@@ -810,6 +825,7 @@ type ConnectorConfigType string
 const (
 	ConnectorConfigTypeCloudStorage ConnectorConfigType = "cloud_storage"
 	ConnectorConfigTypeIntegration ConnectorConfigType = "integration"
+	ConnectorConfigTypeFileUpload ConnectorConfigType = "file_upload"
 )
 
 // ConnectorSummary Public-facing connector summary returned on datasource reads. Strips infra details that
@@ -973,6 +989,8 @@ type CreateBatchDefinitionRequest struct {
 	FailOnSourceMissingRequiredValues *bool `json:"fail_on_source_missing_required_values,omitempty"`
 	// Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Omitted = true.
 	SkipHiddenSubItems *bool `json:"skip_hidden_sub_items,omitempty"`
+	// Unified mode only. Confidence scoring modules run on this definition's items, by module name, like an agent's `confidence_configs`. A unified definition can run 'artifact_extraction_quality' (scores the records extracted from unstructured files) and 'field_extraction_quality' (scores the output of structured files); each module scores only the files it applies to. `[]` = no confidence scoring. The list of confidence scoring modules says which ones an environment has and, in `unified_batch_route`, which files each one scores in a unified batch. Omitted = no confidence scoring, as on agents.
+	ConfidenceConfigs []string `json:"confidence_configs,omitempty"`
 	// Deprecated: removed from the API; ignored and not sent. Scheduled batch definitions were removed.
 	RecurrenceCron *string `json:"-"`
 }
@@ -1008,6 +1026,8 @@ type CreateDatasourceRequest struct {
 	MetadataConfig *MetadataConfigRequest `json:"metadata_config,omitempty"`
 	// Parse priority for this datasource's ingests. Defaults to 'standard'
 	ParsePriority *ParsePriority `json:"parse_priority,omitempty"`
+	// How often to re-sync: 'manual', 'hourly', 'daily', 'weekly', 'monthly', or a 5-field cron expression (minute hour day-of-month month day-of-week, e.g. '0 6 * * 1' for Mondays at 06:00). The daily, weekly and monthly keywords run at the time of this request; use cron to pick the time. Defaults to 'manual'
+	SyncSchedule *string `json:"sync_schedule,omitempty"`
 }
 
 // CreateExecutionPolicyRequest CreateExecutionPolicyRequest
@@ -1119,6 +1139,10 @@ type DatasourceResponse struct {
 	CreatedAt string `json:"created_at"`
 	// ISO 8601 last-update timestamp
 	UpdatedAt string `json:"updated_at"`
+	// The sync schedule: 'manual' or the cron expression it runs on. Send it back as `sync_schedule` to keep it
+	SyncSchedule *string `json:"sync_schedule,omitempty"`
+	// The schedule in plain words: Manual, Hourly, Daily, Weekly, Monthly or Custom
+	SyncScheduleLabel *string `json:"sync_schedule_label,omitempty"`
 	// ISO 8601 timestamp of the most recent ingest run
 	LastSyncAt *string `json:"last_sync_at,omitempty"`
 	// Status of the most recent ingest run (e.g. 'completed', 'failed')
@@ -1683,6 +1707,30 @@ type McpServerConfig struct {
 	Global *ToolConfig `json:"global,omitempty"`
 	// Per-tool access controls, keyed by the tool's own name as the server reports it (unprefixed). Composed with 'global' via $and on a shared parameter.
 	Tools map[string]ToolConfig `json:"tools,omitempty"`
+}
+
+// MeOrganization represents the MeOrganization type.
+type MeOrganization struct {
+	// The organization's id.
+	Id string `json:"id"`
+	// The organization's name. Null when it can't be read.
+	Name *string `json:"name,omitempty"`
+}
+
+// MeProject represents the MeProject type.
+type MeProject struct {
+	// The project's id.
+	Id string `json:"id"`
+	// The project's name. Null when it can't be read.
+	Name *string `json:"name,omitempty"`
+}
+
+// MeResponse Who the request is made as: the API key's organization and project.
+type MeResponse struct {
+	// The organization the API key belongs to.
+	Organization MeOrganization `json:"organization"`
+	// The project the API key belongs to, which every request works in. Null for a key with no project.
+	Project *MeProject `json:"project,omitempty"`
 }
 
 // MeibelDocumentResult Full structured parse result (meibel format).
@@ -2440,6 +2488,8 @@ type UpdateBatchDefinitionRequest struct {
 	FailOnSourceMissingRequiredValues *bool `json:"fail_on_source_missing_required_values,omitempty"`
 	// Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Omitted = keep the current value.
 	SkipHiddenSubItems *bool `json:"skip_hidden_sub_items,omitempty"`
+	// Unified mode only. Confidence scoring modules run on this definition's items, by module name, like an agent's `confidence_configs`. A unified definition can run 'artifact_extraction_quality' (scores the records extracted from unstructured files) and 'field_extraction_quality' (scores the output of structured files); each module scores only the files it applies to. `[]` = no confidence scoring. The list of confidence scoring modules says which ones an environment has and, in `unified_batch_route`, which files each one scores in a unified batch. Omitted = keep the current list; a different list writes a new version of both agents.
+	ConfidenceConfigs []string `json:"confidence_configs,omitempty"`
 	// Deprecated: removed from the API; ignored and not sent. Scheduled batch definitions were removed.
 	RecurrenceCron *string `json:"-"`
 }
@@ -2449,9 +2499,9 @@ type UpdateBatchDefinitionResponse struct {
 	Id string `json:"id"`
 	CatalogUrn string `json:"catalog_urn"`
 	Version string `json:"version"`
-	// Unified mode: id of the extract agent version the new definition pins (a new version only when artifact_urn or guidance_prompt changed); null for other modes.
+	// Unified mode: id of the extract agent version the new definition pins (a new version only when artifact_urn, guidance_prompt or confidence_configs changed); null for other modes.
 	ExtractAgentId *string `json:"extract_agent_id,omitempty"`
-	// Unified mode: id of the transform agent version the new definition pins (a new version only when artifact_urn or guidance_prompt changed); null for other modes.
+	// Unified mode: id of the transform agent version the new definition pins (a new version only when artifact_urn, guidance_prompt or confidence_configs changed); null for other modes.
 	TransformAgentId *string `json:"transform_agent_id,omitempty"`
 	// Non-blocking warnings about the new definition. Any mode: concurrency is above the organization's batch concurrency limit (the batch will run at most that many items at once). Unified mode also: the output datasource is the input datasource, or the target artifact is already a list.
 	Warnings []string `json:"warnings,omitempty"`
@@ -2976,7 +3026,7 @@ type UpdateDatasourceRequest struct {
 	Name *string `json:"name,omitempty"`
 	// Updated description
 	Description *string `json:"description,omitempty"`
-	// Updated connection configuration
+	// New connection configuration. Only allowed until the datasource has data elements — after that the request fails with 409. Omit to leave the connection unchanged
 	Connector *ConnectorConfig `json:"connector,omitempty"`
 	// Metadata extraction config — if changed, re-extraction triggers automatically
 	MetadataConfig *MetadataConfigRequest `json:"metadata_config,omitempty"`
@@ -2984,6 +3034,8 @@ type UpdateDatasourceRequest struct {
 	Tables []TableDescriptionUpdate `json:"tables,omitempty"`
 	// Parse priority for this datasource's ingests — 'low' or 'standard'
 	ParsePriority *ParsePriority `json:"parse_priority,omitempty"`
+	// How often to re-sync: 'manual', 'hourly', 'daily', 'weekly', 'monthly', or a 5-field cron expression (minute hour day-of-month month day-of-week, e.g. '0 6 * * 1' for Mondays at 06:00). The daily, weekly and monthly keywords run at the time of this request; use cron to pick the time. Omit to leave the schedule unchanged
+	SyncSchedule *string `json:"sync_schedule,omitempty"`
 }
 
 // WebDomain An allowed domain for a web-crawl datasource, with include/exclude URL patterns.

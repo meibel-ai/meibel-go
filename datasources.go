@@ -73,6 +73,8 @@ type DatasourcesCreateOptions struct {
 	MetadataConfig interface{}
 	// Parse priority for this datasource's ingests. Defaults to 'standard'
 	ParsePriority *ParsePriority
+	// How often to re-sync: 'manual', 'hourly', 'daily', 'weekly', 'monthly', or a 5-field cron expression (minute hour day-of-month month day-of-week, e.g. '0 6 * * 1' for Mondays at 06:00). The daily, weekly and monthly keywords run at the time of this request; use cron to pick the time. Defaults to 'manual'
+	SyncSchedule *string
 }
 
 // Create Create Datasource
@@ -92,6 +94,7 @@ func (s *DatasourcesService) Create(ctx context.Context, opts DatasourcesCreateO
 		Connector: opts.Connector,
 		MetadataConfig: metadataConfigTyped,
 		ParsePriority: opts.ParsePriority,
+		SyncSchedule: opts.SyncSchedule,
 	}
 
 	var result DatasourceResponse

@@ -33,6 +33,24 @@ type ConfidenceScoringListScoringJobsOptions struct {
 	ToolExecutionId *string
 }
 
+// ListModules List confidence scoring modules
+//
+// List the confidence scoring modules available in this environment. Enable them by name in an agent's `confidence_configs`, or, for modules with a `unified_batch_route`, in a unified batch definition's `confidence_configs`.
+func (s *ConfidenceScoringService) ListModules(ctx context.Context) (*[]ConfidenceScoringModule, error) {
+	path := "/confidence-scoring/modules"
+
+	var result []ConfidenceScoringModule
+	err := s.client.http.Do(ctx, RequestOptions{
+		Method: "GET",
+		Path:   path,
+	}, &result)
+	if err != nil {
+		return nil, err
+	}
+
+	return &result, nil
+}
+
 // GetScoringJob Get a scoring job
 //
 // Retrieve a single confidence scoring job by its ID, including its current status and score if completed.
